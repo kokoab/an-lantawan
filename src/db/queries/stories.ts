@@ -171,17 +171,23 @@ export async function getSummary(db: Db, id: number) {
   return row ?? null;
 }
 
-/** Writer names for each story, in byline order. */
+/** Writer names for each story, in byline order, with the first writer's photo that has one. */
 export async function listWriters(db: Db, storyIds: number[]) {
-  const out = new Map<number, string[]>();
+  const out = new Map<number, { names: string[]; photoKey: string | null }>();
   if (!storyIds.length) return out;
   const rows = await db
-    .select({ storyId: storyAuthors.storyId, name: people.name })
+    .select({ storyId: storyAuthors.storyId, name: people.name, photoKey: media.key })
     .from(storyAuthors)
     .innerJoin(people, eq(people.id, storyAuthors.personId))
+    .leftJoin(media, eq(media.id, people.photoId))
     .where(and(inArray(storyAuthors.storyId, storyIds), eq(storyAuthors.role, 'writer')))
     .orderBy(storyAuthors.sort);
-  for (const r of rows) out.set(r.storyId, [...(out.get(r.storyId) ?? []), r.name]);
+  for (const r of rows) {
+    const story = out.get(r.storyId) ?? { names: [], photoKey: null };
+    story.names.push(r.name);
+    story.photoKey ??= r.photoKey;
+    out.set(r.storyId, story);
+  }
   return out;
 }
 

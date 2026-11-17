@@ -4,6 +4,7 @@ import { leadExcerpt } from '../../core/content/excerpt';
 import { readingMinutes } from '../../core/content/reading';
 import type { Db } from '../client';
 import { stories } from '../schema';
+import { listIssues } from './issues';
 import { getSettings } from './settings';
 import { getBody, getSection, getSummary, listNewest, listWriters } from './stories';
 
@@ -29,27 +30,42 @@ export async function getHomepage(db: Db, override?: { pinnedId: number | null }
   const latest = newest.filter((s) => s.id !== lead?.id).slice(0, 5);
   const shown = [lead, ...latest].filter(Boolean).map((s) => (s as { id: number }).id);
 
-  // The next nine stories after the lead and Latest, then opinion not already shown above.
-  const [more, opinionIds] = await Promise.all([
+  // Below the lead and Latest, in page order: nine more stories, three features, opinion,
+  // then three explainers. Each block leaves out what is already shown above it.
+  const [more, featureIds, opinionIds, latestIssue] = await Promise.all([
     listNewest(db, { exclude: shown, limit: 9 }),
+    sectionIds(db, 'features'),
     sectionIds(db, 'opinion'),
+    listIssues(db, { kind: null, offset: 0, limit: 1 }).then((r) => r.issues[0] ?? null),
   ]);
-  const shownAbove = [...shown, ...more.map((s) => s.id)];
+  shown.push(...more.map((s) => s.id));
+  const features = featureIds.length
+    ? await listNewest(db, {
+        where: inArray(stories.sectionId, featureIds),
+        exclude: shown,
+        limit: 3,
+      })
+    : [];
+  shown.push(...features.map((s) => s.id));
   const [opinion, letters, leadBody] = await Promise.all([
     opinionIds.length
       ? listNewest(db, {
           where: inArray(stories.sectionId, opinionIds),
-          exclude: shownAbove,
+          exclude: shown,
           limit: 4,
         })
       : [],
     listNewest(db, { where: eq(stories.kind, 'letter'), limit: 2 }),
     lead ? getBody(db, lead.id) : null,
   ]);
-  const writers = await listWriters(
-    db,
-    opinion.map((s) => s.id),
-  );
+  shown.push(...opinion.map((s) => s.id));
+  const [explainers, writers] = await Promise.all([
+    listNewest(db, { where: eq(stories.kind, 'explainer'), exclude: shown, limit: 3 }),
+    listWriters(
+      db,
+      opinion.map((s) => s.id),
+    ),
+  ]);
 
   return {
     lead,
@@ -57,7 +73,14 @@ export async function getHomepage(db: Db, override?: { pinnedId: number | null }
     leadExcerpt: lead ? leadExcerpt(lead.dek, (leadBody as Doc | null) ?? null) : null,
     latest,
     more,
-    opinion: opinion.map((s) => ({ ...s, writers: writers.get(s.id) ?? [] })),
+    features,
+    explainers,
+    latestIssue,
+    opinion: opinion.map((s) => ({
+      ...s,
+      writers: writers.get(s.id)?.names ?? [],
+      writerPhoto: writers.get(s.id)?.photoKey ?? null,
+    })),
     letters,
   };
 }

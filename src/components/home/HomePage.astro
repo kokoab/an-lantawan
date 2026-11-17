@@ -14,6 +14,7 @@ import { currentPrompt } from '../../db/queries/sumat';
 import HomeHero from './HomeHero.astro';
 import HomeMoreNews from './HomeMoreNews.astro';
 import HomeOpinion from './HomeOpinion.astro';
+import HomePrint from './HomePrint.astro';
 import HomeSumat from './HomeSumat.astro';
 import HomeTally from './HomeTally.astro';
 
@@ -58,12 +59,14 @@ const tally = live ? await getTally(db, live) : [];
   )
 }
 {home.more.length > 0 && <HomeMoreNews stories={home.more} />}
+{home.features.length > 0 && <HomeMoreNews stories={home.features} title="Features" href="/features" linkLabel="All features" id="features-title" />}
 {home.opinion.length > 0 && <HomeOpinion intro={opinionSection?.description ?? null} pieces={home.opinion} />}
+{home.explainers.length > 0 && <HomeMoreNews stories={home.explainers} title="Explainers" href="/explainers" linkLabel="All explainers" id="explainers-title" />}
+{home.latestIssue && <HomePrint issue={home.latestIssue} />}
 {
   !home.lead && (
     <section class="band framed empty">
       <h1>No stories yet</h1>
-      <p>Stories will show up here as soon as they're published.</p>
     </section>
   )
 }
@@ -73,12 +76,8 @@ const tally = live ? await getTally(db, live) : [];
     padding-block: 96px;
   }
   .empty h1 {
-    margin: 0 0 12px;
+    margin: 0;
     font-size: 48px;
     letter-spacing: -0.04em;
-  }
-  .empty p {
-    margin: 0;
-    color: var(--grey-600);
   }
 </style>

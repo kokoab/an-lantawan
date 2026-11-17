@@ -4,16 +4,27 @@ import StoryCard from '../stories/StoryCard.astro';
 
 interface Props {
   stories: StorySummary[];
+  /** Defaults to the "More stories" block; Features and Explainers reuse it. */
+  title?: string;
+  href?: string;
+  linkLabel?: string;
+  id?: string;
 }
 
-const { stories } = Astro.props;
-// Newest stories after the lead and the Latest list, three rows of three.
+const {
+  stories,
+  title = 'More stories',
+  href = '/stories',
+  linkLabel = 'All stories',
+  id = 'more-title',
+} = Astro.props;
+// A heading, a link to the full list, and the stories in rows of three.
 ---
 
-<section class="band framed more" aria-labelledby="more-title">
+<section class="band framed more" aria-labelledby={id}>
   <div class="head">
-    <h2 id="more-title">More stories</h2>
-    <a class="btn btn-secondary" href="/stories">All stories</a>
+    <h2 id={id}>{title}</h2>
+    <a class="btn btn-secondary" href={href}>{linkLabel}</a>
   </div>
   <div class="cards">
     {stories.map((s) => <StoryCard story={s} />)}
