@@ -4,12 +4,18 @@ import StoryCard from '../../components/stories/StoryCard.astro';
 import { parsePage, STORIES_PER_PAGE } from '../../core/paging';
 import { db } from '../../db/client';
 import { getPerson } from '../../db/queries/people';
+import { findRedirect } from '../../db/queries/redirects';
 import { listStoriesBy } from '../../db/queries/stories';
 import Site from '../../layouts/Site.astro';
 import { photoUrl } from '../../lib/urls';
 
-const person = await getPerson(db, Astro.params.slug ?? '');
+const slug = Astro.params.slug ?? '';
+const person = await getPerson(db, slug);
 const page = parsePage(Astro.url.searchParams.get('page'));
+if (!person) {
+  const moved = await findRedirect(db, `/people/${slug}`);
+  if (moved) return Astro.redirect(`${moved}${Astro.url.search}`, 301);
+}
 if (!person || !page) return Astro.rewrite('/404');
 
 const work = await listStoriesBy(db, person.id, { page, perPage: STORIES_PER_PAGE });

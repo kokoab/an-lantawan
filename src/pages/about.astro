@@ -1,12 +1,15 @@
 ---
+import Portrait from '../components/site/Portrait.astro';
+import { schoolYear } from '../core/forms';
 import { settingDefaults } from '../core/settings';
 import { db } from '../db/client';
 import { getEditorialBoard } from '../db/queries/people';
 import { getSettings } from '../db/queries/settings';
 import { currentPrompt } from '../db/queries/sumat';
 import Site from '../layouts/Site.astro';
-import { photoUrl } from '../lib/urls';
 
+// ?board=2025-2026 shows an earlier year's board; anything else shows the current one.
+const asked = schoolYear.safeParse(Astro.url.searchParams.get('board') ?? '');
 const [s, board, prompt] = await Promise.all([
   getSettings(
     db,
@@ -22,11 +25,12 @@ const [s, board, prompt] = await Promise.all([
       'site.facebook_url',
     ),
   ),
-  getEditorialBoard(db),
+  getEditorialBoard(db, asked.success ? asked.data : null),
   currentPrompt(db),
 ]);
 // "2025–2026" with non-breaking joins so the years never split across lines.
 const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
+const boardHref = (y: string) => `/about?board=${y.replace('–', '-')}#editorial-board`;
 ---
 
 <Site title="About" description={s['about.intro'] || undefined} current="about">
@@ -66,15 +70,17 @@ const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
             <li>
               {m.hasProfile ? (
                 <a class="member" href={`/people/${m.slug}`}>
-                  <span class="portrait">{m.photoKey && <img src={photoUrl(m.photoKey, 480)} alt="" loading="lazy" decoding="async" />}</span>
+                  <Portrait class="board-portrait" photoKey={m.photoKey} />
                   <span class="name">{m.name}</span>
                   <span class="position">{m.position}</span>
+                  {m.course && <span class="course">{m.course}</span>}
                 </a>
               ) : (
                 <div class="member">
-                  <span class="portrait">{m.photoKey && <img src={photoUrl(m.photoKey, 480)} alt="" loading="lazy" decoding="async" />}</span>
+                  <Portrait class="board-portrait" photoKey={m.photoKey} />
                   <span class="name">{m.name}</span>
                   <span class="position">{m.position}</span>
+                  {m.course && <span class="course">{m.course}</span>}
                 </div>
               )}
             </li>
@@ -82,6 +88,16 @@ const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
         </ul>
       ) : (
         <p class="empty">This school year’s editorial board hasn’t been added yet.</p>
+      )
+    }
+    {
+      board.others.length > 0 && (
+        <nav class="years" aria-label="Editorial boards by school year">
+          <p>Other years</p>
+          {board.others.map((y) => (
+            <a href={boardHref(y)}>{y}</a>
+          ))}
+        </nav>
       )
     }
   </section>
@@ -188,6 +204,25 @@ const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
     gap: 32px;
     padding-block: 56px 64px;
   }
+  .years {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--grey-300);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .years p {
+    color: var(--grey-600);
+    font-weight: 400;
+  }
+  .years a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .board-head {
     display: flex;
     justify-content: space-between;
@@ -209,21 +244,18 @@ const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
     padding: 0;
     list-style: none;
   }
+  /* Each card spans four rows of the board, so names, roles and courses line up across a row
+     even when a name wraps to more lines than its neighbours. */
+  .people li,
   .member {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    row-gap: 0;
+    align-content: start;
   }
-  .portrait {
-    display: block;
+  .member :global(.board-portrait) {
     aspect-ratio: 125 / 168;
-    border: 1px solid var(--grey-300);
-    background: var(--grey-100);
-    overflow: hidden;
-  }
-  .portrait img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
   .name {
     padding-top: 16px;
@@ -239,8 +271,15 @@ const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
   .position {
     margin-top: 4px;
     font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .course {
+    margin-top: 2px;
+    font-size: 14px;
     line-height: 20px;
     color: var(--grey-600);
+    text-wrap: pretty;
   }
   .empty {
     padding: 32px 0;
@@ -365,7 +404,7 @@ const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
       padding-block: 96px 110px;
     }
     .people {
-      grid-template-columns: repeat(6, 1fr);
+      grid-template-columns: repeat(4, 1fr);
     }
     .contact {
       flex-direction: row;
@@ -408,6 +447,12 @@ const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
     }
     .join-action {
       flex: 1;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .people {
+      grid-template-columns: repeat(6, 1fr);
     }
   }
 </style>

@@ -40,12 +40,30 @@ export function positionRank(position: string) {
   return 6;
 }
 
-/** Sorts people on the board by position rank, then the order editors gave, then name. */
+/**
+ * Sorts people on the board by the order editors gave, 1 first. People without one (0) come
+ * after, by position rank and then name, so a year nobody ordered still reads sensibly.
+ */
 export function boardOrder<T extends { position: string; name: string; sort?: number }>(rows: T[]) {
+  const place = (r: T) => (r.sort && r.sort > 0 ? r.sort : Number.POSITIVE_INFINITY);
   return [...rows].sort(
     (a, b) =>
+      Math.sign(place(a) - place(b) || 0) ||
       positionRank(a.position) - positionRank(b.position) ||
-      (a.sort ?? 0) - (b.sort ?? 0) ||
       a.name.localeCompare(b.name),
   );
+}
+
+/**
+ * Which school year's board /about shows, and the other years to link to. It's the year
+ * asked for if that year has a board, else this school year's, else the last one before it.
+ * A board added early for next year stays hidden until its school year starts.
+ */
+export function boardYear(years: string[], current: string, asked: string | null) {
+  const shown = years
+    .filter((y) => y <= current)
+    .sort()
+    .reverse();
+  const year = asked && shown.includes(asked) ? asked : (shown[0] ?? null);
+  return { year, others: shown.filter((y) => y !== year) };
 }

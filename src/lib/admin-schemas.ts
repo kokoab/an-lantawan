@@ -68,6 +68,8 @@ export const personForm = z.object({
 export const staffAddForm = z.object({
   name: text(80, 'Add their name.'),
   position: text(80, 'Add their role, like Sports writer.'),
+  course: optionalText(120),
+  sort: wholeNumber(0, 99),
   bio: optionalText(600),
   onBoard: checkbox,
   canEdit: checkbox,
@@ -78,6 +80,8 @@ export const staffEditForm = z.object({
   termId: id,
   name: text(80, 'Add their name.'),
   position: text(80, 'Add their role, like Sports writer.'),
+  course: optionalText(120),
+  sort: wholeNumber(0, 99),
   bio: optionalText(600),
   onBoard: checkbox,
   hasProfile: checkbox,

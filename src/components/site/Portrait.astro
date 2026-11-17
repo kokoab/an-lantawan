@@ -1,0 +1,66 @@
+---
+/**
+ * A person's square: their photo, or a person icon until there is one. Editorials use the
+ * torch, since the editorial board speaks as the publication. Size it with `class` and a
+ * `:global()` rule on the parent.
+ */
+import PersonIcon from '../../assets/icons/person.svg';
+import { photoUrl } from '../../lib/urls';
+import Torch from '../Torch.astro';
+
+interface Props {
+  photoKey?: string | null;
+  publication?: boolean;
+  onInk?: boolean;
+  class?: string;
+}
+
+const { photoKey = null, publication = false, onInk = false, class: className } = Astro.props;
+---
+
+<span class:list={['portrait', onInk && 'on-ink-portrait', className]}>
+  {
+    photoKey ? (
+      <img src={photoUrl(photoKey, 480)} alt="" loading="lazy" decoding="async" />
+    ) : publication ? (
+      <Torch class="placeholder torch" />
+    ) : (
+      <PersonIcon class="placeholder" />
+    )
+  }
+</span>
+
+<style>
+  .portrait {
+    position: relative;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--grey-300);
+    background: var(--grey-100);
+    color: var(--grey-300);
+    overflow: hidden;
+  }
+  .on-ink-portrait {
+    border-color: #1e1e1c;
+    background: #1e1e1c;
+    color: var(--grey-600);
+  }
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .portrait :global(.placeholder) {
+    width: 56%;
+    height: auto;
+    max-height: 56%;
+  }
+  .portrait :global(.torch) {
+    width: auto;
+    height: 64%;
+    max-height: none;
+    aspect-ratio: 1015 / 1630;
+  }
+</style>

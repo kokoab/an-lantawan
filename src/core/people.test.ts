@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardOrder, initials, isYearStart, positionRank, schoolYearOf } from './people';
+import { boardOrder, boardYear, initials, isYearStart, positionRank, schoolYearOf } from './people';
 
 describe('initials', () => {
   it('matches the admin frames', () => {
@@ -55,23 +55,60 @@ describe('positionRank', () => {
 });
 
 describe('boardOrder', () => {
-  it('orders by rank, then the given order, then name', () => {
+  it('orders by rank, then name, when editors gave no order', () => {
     const rows = [
       { name: 'Ana', position: 'Adviser' },
       { name: 'Mark', position: 'Sports writer' },
       { name: 'Juan', position: 'Columnist' },
       { name: 'Lea', position: 'Editor-in-chief' },
-      { name: 'Bea', position: 'News editor', sort: 2 },
-      { name: 'Cy', position: 'Features editor', sort: 1 },
+      { name: 'Bea', position: 'News editor' },
+      { name: 'Cy', position: 'Features editor' },
     ];
     expect(boardOrder(rows).map((r) => r.name)).toEqual([
       'Lea',
-      'Cy',
       'Bea',
+      'Cy',
       'Juan',
       'Mark',
       'Ana',
     ]);
+  });
+
+  it('follows the order editors gave over the position', () => {
+    const rows = [
+      { name: 'Online', position: 'Online manager', sort: 6 },
+      { name: 'News', position: 'News editor', sort: 5 },
+      { name: 'Director', position: 'Creative and multimedia director', sort: 4 },
+      { name: 'Circulation', position: 'Circulation manager', sort: 3 },
+      { name: 'Associate', position: 'Associate editor', sort: 2 },
+      { name: 'Chief', position: 'Editor-in-chief', sort: 1 },
+    ];
+    expect(boardOrder(rows).map((r) => r.name)).toEqual([
+      'Chief',
+      'Associate',
+      'Circulation',
+      'Director',
+      'News',
+      'Online',
+    ]);
+  });
+
+  it('keeps the given order between people with the same position', () => {
+    const rows = [
+      { name: 'Ana Cruz', position: 'News editor', sort: 8 },
+      { name: 'Zed Villa', position: 'News editor', sort: 7 },
+    ];
+    expect(boardOrder(rows).map((r) => r.name)).toEqual(['Zed Villa', 'Ana Cruz']);
+  });
+
+  it('lists people without an order after those with one, by position', () => {
+    const rows = [
+      { name: 'Adviser', position: 'Adviser' },
+      { name: 'Writer', position: 'Sports writer', sort: 0 },
+      { name: 'Chief', position: 'Editor-in-chief' },
+      { name: 'Ordered', position: 'Online manager', sort: 1 },
+    ];
+    expect(boardOrder(rows).map((r) => r.name)).toEqual(['Ordered', 'Chief', 'Writer', 'Adviser']);
   });
 
   it('leaves the input alone', () => {
@@ -81,5 +118,43 @@ describe('boardOrder', () => {
     ];
     boardOrder(rows);
     expect(rows[0].name).toBe('B');
+  });
+});
+
+describe('boardYear', () => {
+  const years = ['2027–2028', '2026–2027', '2025–2026', '2024–2025'];
+
+  it('shows the current school year, and lists the earlier ones', () => {
+    expect(boardYear(years, '2026–2027', null)).toEqual({
+      year: '2026–2027',
+      others: ['2025–2026', '2024–2025'],
+    });
+  });
+
+  it('keeps next year’s board hidden until its school year starts', () => {
+    expect(boardYear(years, '2026–2027', '2027–2028').year).toBe('2026–2027');
+  });
+
+  it('falls back to the last board when this year’s isn’t added yet', () => {
+    expect(boardYear(['2025–2026', '2024–2025'], '2026–2027', null)).toEqual({
+      year: '2025–2026',
+      others: ['2024–2025'],
+    });
+  });
+
+  it('shows an earlier board when asked, listing the others', () => {
+    expect(boardYear(years, '2026–2027', '2024–2025')).toEqual({
+      year: '2024–2025',
+      others: ['2026–2027', '2025–2026'],
+    });
+  });
+
+  it('ignores a year with no board', () => {
+    expect(boardYear(years, '2026–2027', '1999–2000').year).toBe('2026–2027');
+  });
+
+  it('has nothing to show without a board', () => {
+    expect(boardYear([], '2026–2027', null)).toEqual({ year: null, others: [] });
+    expect(boardYear(['2027–2028'], '2026–2027', null)).toEqual({ year: null, others: [] });
   });
 });

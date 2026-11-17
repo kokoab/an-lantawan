@@ -3,6 +3,7 @@ import CheckIcon from '../../../assets/icons/admin/check.svg';
 import CloseIcon from '../../../assets/icons/admin/close.svg';
 import PlusIcon from '../../../assets/icons/admin/plus.svg';
 import UploadIcon from '../../../assets/icons/admin/upload.svg';
+import Field from '../../../components/admin/Field.astro';
 import { parseForm, schoolYear as schoolYearField } from '../../../core/forms';
 import { boardOrder, initials, schoolYearOf } from '../../../core/people';
 import { db } from '../../../db/client';
@@ -85,7 +86,8 @@ if (Astro.request.method === 'POST') {
             personId,
             schoolYear: year,
             position: d.position,
-            sort: 0,
+            course: d.course,
+            sort: d.sort,
             onBoard: d.onBoard,
           });
           await record(editor, {
@@ -140,7 +142,12 @@ if (Astro.request.method === 'POST') {
           hasProfile: d.hasProfile,
           canEdit: d.canEdit,
         });
-        await updateStaffTerm(db, person.id, term.id, { position: d.position, onBoard: d.onBoard });
+        await updateStaffTerm(db, person.id, term.id, {
+          position: d.position,
+          course: d.course,
+          sort: d.sort,
+          onBoard: d.onBoard,
+        });
         await record(editor, {
           action: 'update',
           entityType: 'person',
@@ -264,6 +271,8 @@ const av = (k: string) => (addValues[k] ?? '') as string;
               <input id="e-position" name="position" type="text" maxlength="80" list="positions" value={ev('position')} aria-invalid={editErrors.position ? 'true' : undefined} />
               {editErrors.position && <p class="field-error">{editErrors.position}</p>}
             </div>
+            <Field name="course" id="e-course" label="Course and year" maxlength={120} value={ev('course')} error={editErrors.course} hint="Shown under their role on the board, like Bachelor of Arts in Communication 4." />
+            <Field name="sort" id="e-sort" label="Order on the board" type="number" min={0} max={99} value={ev('sort') === '0' ? '' : ev('sort')} error={editErrors.sort} hint="1 is listed first. Leave empty to place them by their role." />
             <div class="field">
               <label for="e-bio">Short bio</label>
               <textarea id="e-bio" name="bio" rows="3" maxlength="600" placeholder="One or two sentences for the profile page.">{ev('bio')}</textarea>
@@ -338,6 +347,10 @@ const av = (k: string) => (addValues[k] ?? '') as string;
             <input id="a-position" name="position" type="text" maxlength="80" list="positions" placeholder="Pick or type a role" value={av('position')} aria-invalid={addErrors.position ? 'true' : undefined} />
             {addErrors.position && <p class="field-error">{addErrors.position}</p>}
           </div>
+        </div>
+        <div class="row two">
+          <Field name="course" id="a-course" label="Course and year" maxlength={120} value={av('course')} error={addErrors.course} />
+          <Field name="sort" id="a-sort" label="Order on the board" type="number" min={0} max={99} value={av('sort')} error={addErrors.sort} hint="Leave empty to place by role." />
         </div>
         <div class="field">
           <label for="a-bio">Short bio</label>

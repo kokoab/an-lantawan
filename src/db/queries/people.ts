@@ -1,21 +1,31 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { boardOrder } from '../../core/people';
+import { boardOrder, boardYear, schoolYearOf } from '../../core/people';
 import type { Db } from '../client';
 import { media, people, staffTerms } from '../schema';
 
-/** The newest school year's editorial board, in board order. */
-export async function getEditorialBoard(db: Db) {
-  const [latest] = await db
-    .select({ year: staffTerms.schoolYear })
+/**
+ * The editorial board /about shows, in board order: the year asked for, else this school
+ * year's, else the last one. `others` are the other years with a board, newest first.
+ */
+export async function getEditorialBoard(db: Db, asked: string | null = null) {
+  const onBoard = and(eq(staffTerms.onBoard, true), isNull(people.archivedAt));
+  const years = await db
+    .selectDistinct({ year: staffTerms.schoolYear })
     .from(staffTerms)
-    .orderBy(desc(staffTerms.schoolYear))
-    .limit(1);
-  if (!latest) return { year: null, members: [] };
+    .innerJoin(people, eq(people.id, staffTerms.personId))
+    .where(onBoard);
+  const { year, others } = boardYear(
+    years.map((y) => y.year),
+    schoolYearOf(new Date()),
+    asked,
+  );
+  if (!year) return { year: null, others, members: [] };
   const members = await db
     .select({
       name: people.name,
       slug: people.slug,
       position: staffTerms.position,
+      course: staffTerms.course,
       sort: staffTerms.sort,
       hasProfile: people.hasProfile,
       photoKey: media.key,
@@ -23,14 +33,8 @@ export async function getEditorialBoard(db: Db) {
     .from(staffTerms)
     .innerJoin(people, eq(people.id, staffTerms.personId))
     .leftJoin(media, eq(media.id, people.photoId))
-    .where(
-      and(
-        eq(staffTerms.schoolYear, latest.year),
-        eq(staffTerms.onBoard, true),
-        isNull(people.archivedAt),
-      ),
-    );
-  return { year: latest.year, members: boardOrder(members) };
+    .where(and(eq(staffTerms.schoolYear, year), onBoard));
+  return { year, others, members: boardOrder(members) };
 }
 
 /** A person's profile: who they are and every position they've held. Null if they have none. */

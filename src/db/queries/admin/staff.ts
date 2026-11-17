@@ -81,7 +81,7 @@ export async function addStaffTerm(
   db: Db,
   term: Pick<
     typeof staffTerms.$inferInsert,
-    'personId' | 'schoolYear' | 'position' | 'sort' | 'onBoard'
+    'personId' | 'schoolYear' | 'position' | 'course' | 'sort' | 'onBoard'
   >,
 ) {
   await db.insert(staffTerms).values(term).onConflictDoNothing();
@@ -91,7 +91,7 @@ export async function updateStaffTerm(
   db: Db,
   personId: number,
   termId: number,
-  term: { position: string; onBoard: boolean },
+  term: { position: string; course: string | null; sort: number; onBoard: boolean },
 ) {
   await db
     .update(staffTerms)
@@ -105,6 +105,7 @@ export async function listStaffYear(db: Db, schoolYear: string) {
     .select({
       termId: staffTerms.id,
       position: staffTerms.position,
+      course: staffTerms.course,
       onBoard: staffTerms.onBoard,
       sort: staffTerms.sort,
       personId: people.id,
