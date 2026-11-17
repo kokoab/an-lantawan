@@ -302,6 +302,10 @@ select {
   background-position: var(--grid-x) 0;
   color: var(--white);
 }
+/* The ink focus ring disappears on black bands, so keyboard users get a white one there. */
+.on-ink :focus-visible {
+  outline-color: var(--white);
+}
 
 /* An info box inside a story: a titled list of short facts. */
 .info-box {
