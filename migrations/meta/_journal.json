@@ -113,6 +113,27 @@
       "when": 1794792090923,
       "tag": "0015_category_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1794871748912,
+      "tag": "0016_board_course",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1794872000606,
+      "tag": "0017_board_2026_and_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1794872139534,
+      "tag": "0018_opinion_description",
+      "breakpoints": true
     }
   ]
 }

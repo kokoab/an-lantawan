@@ -1,0 +1,1 @@
+ALTER TABLE `staff_terms` ADD `course` text;

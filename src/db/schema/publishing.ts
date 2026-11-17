@@ -39,6 +39,9 @@ export const staffTerms = sqliteTable(
       .references(() => people.id, { onDelete: 'cascade' }),
     schoolYear: text('school_year').notNull(),
     position: text('position').notNull(),
+    /** Course and year level that school year, like “Bachelor of Arts in Communication 4”. */
+    course: text('course'),
+    /** Place on the board, 1 first. 0 leaves it to the position. */
     sort: integer('sort').notNull().default(0),
     /** Listed on the editorial board. Off for staff such as writers and columnists. */
     onBoard: integer('on_board', { mode: 'boolean' }).notNull().default(true),
