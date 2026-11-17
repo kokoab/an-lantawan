@@ -8,12 +8,18 @@ interface Props {
   tagline: string;
   description: string;
   facebookUrl: string;
+  instagramUrl: string;
   place: string;
   hasSportsfest: boolean;
 }
 
-const { nav, siteName, tagline, description, facebookUrl, place, hasSportsfest } = Astro.props;
+const { nav, siteName, tagline, description, facebookUrl, instagramUrl, place, hasSportsfest } =
+  Astro.props;
 const year = new Date().getFullYear();
+const socials = [
+  { label: 'Facebook', href: facebookUrl },
+  { label: 'Instagram', href: instagramUrl },
+].filter((s) => s.href);
 ---
 
 <footer class="band framed site-footer">
@@ -31,12 +37,20 @@ const year = new Date().getFullYear();
       <div class="column">
         <p class="label">Publication</p>
         {nav.publication.map((l) => <a href={l.href}>{l.label}</a>)}
-      </div>
-      <div class="column">
-        <p class="label">Write to us</p>
         {nav.write.map((l) => <a href={l.href}>{l.label}</a>)}
-        <a href={facebookUrl} rel="noopener" target="_blank">Facebook</a>
       </div>
+      {
+        socials.length > 0 && (
+          <div class="column">
+            <p class="label">Socials</p>
+            {socials.map((s) => (
+              <a href={s.href} rel="noopener" target="_blank">
+                {s.label}
+              </a>
+            ))}
+          </div>
+        )
+      }
     </nav>
   </div>
 
@@ -85,14 +99,15 @@ const year = new Date().getFullYear();
     gap: 44px;
   }
   .links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 28px 36px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 16px;
     font-weight: 500;
   }
   .column {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 10px;
     font-size: 15px;
     line-height: 20px;
@@ -162,8 +177,8 @@ const year = new Date().getFullYear();
       font-size: 16px;
     }
     .links {
-      flex-wrap: nowrap;
-      gap: 80px;
+      grid-template-columns: repeat(3, minmax(0, 160px));
+      column-gap: 40px;
     }
     .column {
       gap: 12px;

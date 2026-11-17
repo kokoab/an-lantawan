@@ -34,6 +34,7 @@ const [allLinks, sportsfest, prompt, hasLetters, settings] = await Promise.all([
       'site.description',
       'site.tagline',
       'site.facebook_url',
+      'site.instagram_url',
       'site.place',
     ),
   ),
@@ -69,6 +70,7 @@ const pageTitle = title === siteName ? title : `${title} · ${siteName}`;
     tagline={settings['site.tagline']}
     description={settings['site.description']}
     facebookUrl={settings['site.facebook_url']}
+    instagramUrl={settings['site.instagram_url']}
     place={settings['site.place']}
     hasSportsfest={sportsfest !== null}
   />
