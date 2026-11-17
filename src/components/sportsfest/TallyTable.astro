@@ -16,13 +16,11 @@ const { tally, year, title } = Astro.props;
 <section class="band framed tally" id="tally" aria-labelledby="tally-title">
   <div class="head">
     <h2 id="tally-title">{title}</h2>
-    <slot name="actions">
-      <p class="note">Ranked by gold, then silver, then bronze</p>
-    </slot>
+    <slot name="actions" />
   </div>
   {
     tally.length === 0 ? (
-      <p class="empty">The tribus taking part show up here once the editors add them.</p>
+      <p class="empty">No tribus yet.</p>
     ) : (
       <table>
         <thead>
@@ -81,12 +79,6 @@ const { tally, year, title } = Astro.props;
     line-height: 32px;
     letter-spacing: -0.04em;
   }
-  .note {
-    margin: 0;
-    font-size: 13px;
-    line-height: 18px;
-    color: var(--grey-600);
-  }
   .head :global(nav) {
     display: flex;
     gap: 8px;
@@ -123,6 +115,9 @@ const { tally, year, title } = Astro.props;
   }
   .num {
     width: 50px;
+    text-align: center;
+  }
+  thead th.num {
     text-align: center;
   }
   .total {

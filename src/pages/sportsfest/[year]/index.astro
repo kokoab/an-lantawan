@@ -52,11 +52,6 @@ const sizeLine = [
 ]
   .filter(Boolean)
   .join(', ');
-const INTRO = {
-  upcoming: `${sizeLine}. The medal tally starts when the first event ends.`,
-  ongoing: `${sizeLine}. Results go up here as each game ends.`,
-  final: `${sizeLine}. These are the final results.`,
-};
 
 const facts =
   sf.status === 'upcoming'
@@ -95,7 +90,7 @@ const STATE_FILTERS = [
 
 <Site
   title={sf.name}
-  description={INTRO[sf.status]}
+  description={`${sf.name}: ${sizeLine}.`}
   current="sports"
 >
   {
@@ -120,7 +115,7 @@ const STATE_FILTERS = [
         </div>
       </section>
     ) : (
-      <SportsfestHead title={sf.name} intro={INTRO[sf.status]} facts={facts.filter((f) => !!f)} />
+      <SportsfestHead title={sf.name} facts={facts.filter((f) => !!f)} />
     )
   }
 
@@ -130,7 +125,7 @@ const STATE_FILTERS = [
         <section class="band framed block" aria-labelledby="tribus-title">
           <h2 id="tribus-title">The {countWords(sf.tribus.length, 'tribu').toLowerCase()}</h2>
           {sf.tribus.length === 0 ? (
-            <p class="empty">The tribus taking part show up here once the editors add them.</p>
+            <p class="empty">No tribus yet.</p>
           ) : (
             <ul class="tribus">
               {sf.tribus.map((t) => {
@@ -163,7 +158,7 @@ const STATE_FILTERS = [
             )}
           </div>
           {schedule.length === 0 ? (
-            <p class="empty">The schedule goes up here once the dates are set.</p>
+            <p class="empty">No schedule yet.</p>
           ) : (
             <ol class="schedule">
               {schedule.map((d) => (
@@ -216,7 +211,7 @@ const STATE_FILTERS = [
           </nav>
         </div>
         {rows.length === 0 ? (
-          <p class="empty">Events show up here once the editors add them.</p>
+          <p class="empty">No events yet.</p>
         ) : (
           <>
             <EventsTable rows={rows.slice(0, HUB_ROWS)} tribus={sf.tribus} year={sf.year} />
