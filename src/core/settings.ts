@@ -63,6 +63,13 @@ export const SETTINGS = {
     label: 'Facebook page',
     default: 'https://www.facebook.com/AnLantawanLNU',
   } satisfies TextDef,
+  'site.instagram_url': {
+    type: 'url',
+    group: 'site',
+    label: 'Instagram account',
+    help: 'Leave empty to hide it from the footer.',
+    default: 'https://www.instagram.com/anlantawan/',
+  } satisfies TextDef,
 
   'about.headline': text('about', 'Headline', ''),
   'about.intro': long('about', 'Intro', ''),
@@ -95,17 +102,17 @@ export const SETTINGS = {
   'page.explainers.intro': text(
     'pages',
     'Explainers',
-    'What a law, a policy or a controversy means for LNU students, explained.',
+    'What laws, policies and campus issues mean for LNU students.',
   ),
   'page.letters.intro': text(
     'pages',
     'Published letters',
-    'Letters sent through Sumat that the editorial team chose to publish. Anonymous letters stay anonymous.',
+    'Letters sent through Sumat that the editorial team chose to publish.',
   ),
   'page.print.intro': text(
     'pages',
     'Print issues',
-    'Newsletters and special publications, as they were printed. Open any issue to read it as a PDF.',
+    'Newsletters and special publications, as they were printed.',
   ),
   'page.sportsfest.intro': text(
     'pages',
@@ -115,12 +122,12 @@ export const SETTINGS = {
   'page.sportsfest_events.intro': text(
     'pages',
     'Sportsfest: All events',
-    'Every medal event, its schedule and its winners. Search by sport, or filter by tribu or day.',
+    'Every medal event, its schedule and its winners.',
   ),
   'page.sportsfest_past.intro': text(
     'pages',
     'Past Sportsfests',
-    'Every Sportsfest we have covered: the champion, the medal tally and the full results.',
+    'Every Sportsfest we’ve covered, with its champion and full results.',
   ),
 
   'sumat.max_length': {
@@ -134,13 +141,9 @@ export const SETTINGS = {
   'sumat.description': long(
     'sumat',
     'Description for search and sharing',
-    "Say what's on your mind. Sumat is the open line of An Lantawan, the official student publication of Leyte Normal University.",
+    'Write to the An Lantawan editorial team, anonymously or with your name.',
   ),
-  'sumat.note': text(
-    'sumat',
-    'Line under the Send button',
-    'Only the An Lantawan editorial team reads this. Nothing is published without review.',
-  ),
+  'sumat.note': text('sumat', 'Line under the Send button', ''),
   'sumat.how': {
     type: 'rows',
     group: 'sumat',
@@ -158,16 +161,16 @@ export const SETTINGS = {
       },
       {
         title: 'Nothing is published without review',
-        text: 'Some letters run on the site. Anonymous letters stay anonymous.',
+        text: 'Some letters are published on the site. Anonymous letters run without a name.',
       },
     ],
   } satisfies RowsDef,
   'sumat.sent_headline': text(
     'sumat',
     'After sending: headline',
-    'Your voice reached the newsroom.',
+    'The editorial team has your letter.',
   ),
-  'sumat.sent_body': text('sumat', 'After sending: text', 'Thanks for telling us.'),
+  'sumat.sent_body': text('sumat', 'After sending: text', 'Thanks for writing to us.'),
   'sumat.closed_headline': text(
     'sumat',
     'When closed: headline',
@@ -179,7 +182,7 @@ export const SETTINGS = {
     'Follow An Lantawan on Facebook to see when the next prompt opens.',
   ),
   'sumat.home_tagline': text('sumat', 'Homepage block: tagline', 'Write to the editorial team'),
-  'sumat.home_note': text('sumat', 'Homepage block: note', 'Anonymous unless you sign it'),
+  'sumat.home_note': text('sumat', 'Homepage block: note', ''),
 } satisfies Record<string, SettingDef>;
 
 export type SettingKey = keyof typeof SETTINGS;

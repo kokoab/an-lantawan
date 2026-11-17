@@ -1,7 +1,7 @@
 import type { SubmissionError } from '../core/sumat/submission';
 
 const DRAFT_KEY = 'sumat-draft';
-const SEND_LABEL = 'Send it →';
+const SEND_LABEL = 'Send it';
 
 const ERRORS: Record<SubmissionError, string> = {
   closed: "Sumat isn't taking messages right now.",

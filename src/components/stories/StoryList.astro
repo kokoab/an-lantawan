@@ -34,7 +34,6 @@ const shown = (lead ? 1 : 0) + grid.length;
     <section class="band framed stories">
       <div class="empty">
         <h2>No stories here yet</h2>
-        <p>New stories in {title} will show up here as soon as they're published.</p>
         <a class="btn btn-secondary" href="/">Go to the homepage</a>
       </div>
     </section>
@@ -114,14 +113,10 @@ const shown = (lead ? 1 : 0) + grid.length;
     border-top: 1px solid var(--grey-300);
   }
   .empty h2 {
-    margin: 0;
+    margin: 0 0 8px;
     font-size: 24px;
     line-height: 28px;
     letter-spacing: -0.03em;
-  }
-  .empty p {
-    margin: 0 0 8px;
-    color: var(--grey-600);
   }
 
   @media (min-width: 768px) {

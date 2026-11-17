@@ -43,7 +43,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <span class="name">Sumat</span>
             <span class="by">by An Lantawan</span>
           </p>
-          <p class="kicker">Today’s prompt</p>
+          <p class="kicker">Current prompt</p>
           <h1 class="prompt">{prompt.text}</h1>
         </section>
 
@@ -106,9 +106,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
             <p class="error" id="error" role="alert" />
             <button class="btn btn-sunrise send" id="send" type="submit" disabled>
-              Send it →
+              Send it
             </button>
-            <p class="note">{settings['sumat.note']}</p>
+            {settings['sumat.note'] && <p class="note">{settings['sumat.note']}</p>}
           </form>
 
           <aside class="how" aria-labelledby="how-title">

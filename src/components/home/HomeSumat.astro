@@ -1,5 +1,5 @@
 ---
-/** The yellow Sumat block: this week's prompt and the newest published letters. */
+/** The yellow Sumat block: the current prompt and the newest published letters. */
 import TorchOnYellow from '../../assets/torch-on-yellow.svg';
 import type { StorySummary } from '../../db/queries/stories';
 import { storyUrl } from '../../lib/urls';
@@ -23,12 +23,12 @@ const { prompt, letters, tagline, note } = Astro.props;
         <span class="tagline">{tagline}</span>
       </p>
       <div class="question">
-        <p class="kicker">This week’s prompt</p>
+        <p class="kicker">Current prompt</p>
         <h2 id="sumat-title">{prompt}</h2>
       </div>
       <div class="action">
         <a class="btn btn-primary" href="/sumat">Answer the prompt</a>
-        <p>{note}</p>
+        {note && <p>{note}</p>}
       </div>
     </div>
 

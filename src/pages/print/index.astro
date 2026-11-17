@@ -57,7 +57,6 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
       <section class="band framed empty-wrap">
         <div class="empty">
           <h2>No print issues yet</h2>
-          <p>Newsletters and special publications show up here once the editorial team uploads them.</p>
           <a class="btn btn-secondary" href="/stories">
             Read the latest stories
           </a>
@@ -154,12 +153,9 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
     border-top: 1px solid var(--grey-300);
   }
   .empty h2 {
+    margin-bottom: 8px;
     font-size: 28px;
     letter-spacing: -0.03em;
-  }
-  .empty p {
-    margin-bottom: 8px;
-    color: var(--grey-600);
   }
   .latest {
     display: flex;

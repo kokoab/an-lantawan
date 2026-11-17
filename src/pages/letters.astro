@@ -57,15 +57,11 @@ const dayMonth = new Intl.DateTimeFormat('en-US', {
       result.total === 0 ? (
         <div class="empty">
           <h2>{filter === 'all' ? 'No letters published yet' : 'No letters like this yet'}</h2>
-          <p>
-            When the editorial team publishes a letter sent through Sumat, it shows up here.
-            {filter !== 'all' && (
-              <>
-                {' '}
-                <a href="/letters">See all letters</a>.
-              </>
-            )}
-          </p>
+          {filter !== 'all' && (
+            <p>
+              <a href="/letters">See all letters</a>
+            </p>
+          )}
           {prompt && (
             <a class="btn btn-sunrise" href="/sumat">
               Write to Sumat
@@ -102,7 +98,6 @@ const dayMonth = new Intl.DateTimeFormat('en-US', {
       <section class="band write">
         <div>
           <p class="write-prompt">{prompt.text}</p>
-          <p>Today’s prompt is open. Anonymous unless you sign it.</p>
         </div>
         <a class="btn btn-primary" href="/sumat">
           Write to Sumat

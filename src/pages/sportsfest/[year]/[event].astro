@@ -281,8 +281,10 @@ const hasResults = medalCards.length > 0 || knockouts.length > 0 || groups.lengt
       <section class="band framed block">
         <p class="empty">
           {state === 'upcoming'
-            ? `Results go up here once ${event.name.toLowerCase()} starts${event.startsAt ? ` on ${formatDayMonth(event.startsAt)}` : ''}.`
-            : 'Results go up here as soon as the editors enter them.'}
+            ? event.startsAt
+              ? `Starts on ${formatDayMonth(event.startsAt)}.`
+              : 'No results yet.'
+            : 'No results yet.'}
           {event.note && ` ${event.note}`}
         </p>
       </section>

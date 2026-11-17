@@ -17,7 +17,7 @@ const encoded = encodeURIComponent(url);
   </a>
   <button class="chip" type="button" data-copy-link={url}>Copy link</button>
 </div>
-<p class="toast" role="status" aria-live="polite" hidden data-copy-toast>Link copied. Paste it anywhere.</p>
+<p class="toast" role="status" aria-live="polite" hidden data-copy-toast>Link copied.</p>
 
 <script>
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
