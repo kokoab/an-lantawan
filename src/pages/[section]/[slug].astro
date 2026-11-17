@@ -52,6 +52,7 @@ const [latest, next, prompt] = await Promise.all([
 const isOpinion = story.section.slug === 'opinion' || parentSlug === 'opinion';
 const opinionHead = isOpinion && !(story.cartoonOnTop && story.cover);
 const minutes = readingMinutes(story.body);
+const opinionNote = 'Opinion pieces are the writer’s view, not our news reporting.';
 const url = new URL(Astro.url.pathname, Astro.site).toString();
 const label = isOpinion && story.kind === 'opinion' ? 'Opinion' : storyLabel(story);
 const coverCaption = [story.cover?.caption, story.cover?.creditText].filter(Boolean).join(' ');
@@ -76,7 +77,7 @@ const image = story.cover ? mediaUrl(story.cover.key) : undefined;
             writerPhoto={story.writerPhoto}
           />
           <ShareButtons url={url} dark />
-          <p class="note">Opinion pieces are the writer’s view. They are kept separate from our news reporting.</p>
+          <p class="note">{opinionNote}</p>
         </header>
       ) : (
         story.cover && (
@@ -96,8 +97,9 @@ const image = story.cover ? mediaUrl(story.cover.key) : undefined;
               <span class="pill">{label}</span>
               <h1>{story.title}</h1>
               {story.dek && <p class="dek">{story.dek}</p>}
-              <Credits credits={story.credits} publishedAt={story.publishedAt} minutes={minutes} opinion={isOpinion} />
+              <Credits credits={story.credits} publishedAt={story.publishedAt} minutes={minutes} opinion={isOpinion} writerPhoto={story.writerPhoto} />
               <ShareButtons url={url} />
+              {isOpinion && <p class="note">{opinionNote}</p>}
             </header>
           )
         }
@@ -171,6 +173,9 @@ const image = story.cover ? mediaUrl(story.cover.key) : undefined;
     font-size: 14px;
     line-height: 20px;
     color: var(--grey-300);
+  }
+  .title .note {
+    color: var(--grey-600);
   }
 
   .body {

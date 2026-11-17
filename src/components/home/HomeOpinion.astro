@@ -3,9 +3,10 @@
 import type { StorySummary } from '../../db/queries/stories';
 import { formatDate } from '../../lib/format';
 import { storyLabel, storyUrl } from '../../lib/urls';
+import Portrait from '../site/Portrait.astro';
 import StoryPhoto from '../stories/StoryPhoto.astro';
 
-type Piece = StorySummary & { writers: string[] };
+type Piece = StorySummary & { writers: string[]; writerPhoto: string | null };
 
 interface Props {
   intro: string | null;
@@ -48,7 +49,10 @@ const byline = (p: Piece) => {
               <a href={storyUrl(featured)}>{featured.title}</a>
             </h3>
             {featured.dek && <p class="dek">{featured.dek}</p>}
-            <p class="byline">{byline(featured)}</p>
+            <div class="by">
+              <Portrait class="face" photoKey={featured.writerPhoto} publication={!featured.writers.length} onInk />
+              <p class="byline">{byline(featured)}</p>
+            </div>
           </div>
         </article>
       )
@@ -61,7 +65,10 @@ const byline = (p: Piece) => {
             <a class="item" href={storyUrl(p)}>
               <span class="kind">{label(p)}</span>
               <span class="item-title">{p.title}</span>
-              <span class="item-byline">{byline(p)}</span>
+              <span class="by">
+                <Portrait class="face" photoKey={p.writerPhoto} publication={!p.writers.length} onInk />
+                <span class="item-byline">{byline(p)}</span>
+              </span>
             </a>
           ))}
         </div>
@@ -88,6 +95,7 @@ const byline = (p: Piece) => {
   }
   .head {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: flex-start;
     gap: 16px;
@@ -150,6 +158,20 @@ const byline = (p: Piece) => {
     letter-spacing: -0.01em;
     color: var(--grey-300);
   }
+  .by {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .by :global(.face) {
+    flex: none;
+    width: 40px;
+    height: 40px;
+  }
+  .text .by :global(.face) {
+    width: 48px;
+    height: 48px;
+  }
   .byline {
     font-size: 15px;
     font-weight: 500;
@@ -194,6 +216,7 @@ const byline = (p: Piece) => {
       padding-block: 56px 79px;
     }
     .head {
+      flex-wrap: nowrap;
       align-items: center;
       gap: 48px;
     }
