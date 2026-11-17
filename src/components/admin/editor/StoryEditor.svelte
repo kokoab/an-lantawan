@@ -5,7 +5,7 @@
  * publish” first. Everything is checked again on the server.
  */
 
-import { onDestroy, onMount } from 'svelte';
+import { onDestroy, onMount, untrack } from 'svelte';
 import EyeIcon from '../../../assets/icons/admin/eye.svg?raw';
 import PinIcon from '../../../assets/icons/admin/pin.svg?raw';
 import SendIcon from '../../../assets/icons/admin/send.svg?raw';
@@ -15,6 +15,7 @@ import type { EditorChoices, EditorStory } from '../../../lib/story-editor-props
 import BlockList, { type Item } from './BlockList.svelte';
 import CoverDialog, { type Cover } from './CoverDialog.svelte';
 import MediaPicker from './MediaPicker.svelte';
+import PeoplePicker from './PeoplePicker.svelte';
 import PublishDialog from './PublishDialog.svelte';
 import ScheduleDialog from './ScheduleDialog.svelte';
 
@@ -69,11 +70,12 @@ let slugAuto = $state(
     (story.status === 'draft' &&
       (story.slug.startsWith('draft-') || story.slug === slugOf(story.title))),
 );
-let creditText = $state({
-  writer: story.credits.writer.join(', '),
-  photographer: story.credits.photographer.join(', '),
-  artist: story.credits.artist.join(', '),
+let credits = $state({
+  writer: [...story.credits.writer],
+  photographer: [...story.credits.photographer],
+  artist: [...story.credits.artist],
 });
+let pickers: Array<PeoplePicker | undefined> = [];
 let tagText = $state(story.tags.join(', '));
 
 let saveState = $state<'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict'>(
@@ -155,7 +157,8 @@ const split = (t: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-function payload(force = false) {
+function payload(force = false, commitPending = false) {
+  if (commitPending) for (const p of pickers) p?.flush();
   return {
     sectionId: s.sectionId,
     kind: s.kind,
@@ -163,11 +166,7 @@ function payload(force = false) {
     slug: s.slug,
     slugAuto,
     dek: s.dek,
-    credits: {
-      writer: split(creditText.writer),
-      photographer: split(creditText.photographer),
-      artist: split(creditText.artist),
-    },
+    credits: $state.snapshot(credits),
     body: { type: 'doc', content: items.map((i) => i.node) },
     coverId: s.cover?.id ?? null,
     cartoonOnTop: s.cartoonOnTop,
@@ -187,7 +186,7 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let inflight: Promise<boolean> | null = null;
 
 /** Saves now. Resolves true when the server has the latest version. */
-async function save(force = false): Promise<boolean> {
+async function save(force = false, commitPending = false): Promise<boolean> {
   if (inflight) await inflight;
   if (!s.title.trim() && !s.id && items.every((i) => !JSON.stringify(i.node).includes('"text"')))
     return true;
@@ -197,7 +196,7 @@ async function save(force = false): Promise<boolean> {
       const res = await fetch(s.id ? `/api/admin/stories/${s.id}` : '/api/admin/stories', {
         method: s.id ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload(force)),
+        body: JSON.stringify(payload(force, commitPending)),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409) {
@@ -233,6 +232,9 @@ async function save(force = false): Promise<boolean> {
   return inflight;
 }
 
+/** A save someone asked for with a button: text left in a credits box is added first. Autosave leaves it there. */
+const saveNow = (force = false) => save(force, true);
+
 function schedule_retry() {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => save(), 8000);
@@ -264,11 +266,12 @@ $effect(() => {
     s.shareTitle,
     s.shareSummary,
     s.pinned,
-    creditText,
+    credits,
     tagText,
     items,
   ]);
-  if (ready) changed();
+  // Only the fields above count: changed() reads the save state, which saving updates.
+  if (ready) untrack(changed);
   ready = true;
 });
 
@@ -328,10 +331,10 @@ const action = $derived(
 
 async function startPublish() {
   if (live) {
-    if (await save()) location.href = `/admin/stories/${s.id}?done=saved`;
+    if (await saveNow()) location.href = `/admin/stories/${s.id}?done=saved`;
     return;
   }
-  if (!(await save())) return;
+  if (!(await saveNow())) return;
   const res = await fetch(`/api/admin/stories/${s.id}/publish`);
   const data = await res.json();
   publishDialog.open(data.checks ?? []);
@@ -360,7 +363,7 @@ async function setState(intent: 'unpublish' | 'archive' | 'restore') {
     restore: 'Bring this story back as a draft?',
   };
   if (!window.confirm(ask[intent])) return;
-  await save();
+  await saveNow();
   const res = await fetch(`/api/admin/stories/${s.id}/state`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -461,7 +464,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
       <p>{conflict.by ?? 'Someone else'} saved this story after you opened it. Load their version, or keep yours and save over it.</p>
       <div class="form-actions">
         <button type="button" class="btn btn-secondary" onclick={() => location.reload()}>Load their version</button>
-        <button type="button" class="btn btn-primary" onclick={() => save(true)}>Keep mine</button>
+        <button type="button" class="btn btn-primary" onclick={() => saveNow(true)}>Keep mine</button>
       </div>
     </div>
   {/if}
@@ -496,29 +499,28 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
         <div class="field">
           <label for="credit-words">{isOpinion && s.cartoonOnTop ? 'Cartoon' : 'Words'}</label>
           {#if isOpinion && s.cartoonOnTop}
-            <input id="credit-words" type="text" list="people" placeholder="Add names" bind:value={creditText.artist} />
+            <PeoplePicker bind:this={pickers[0]} id="credit-words" {people} bind:value={credits.artist} />
           {:else}
-            <input id="credit-words" type="text" list="people" placeholder="Add names" bind:value={creditText.writer} />
+            <PeoplePicker bind:this={pickers[0]} id="credit-words" {people} bind:value={credits.writer} />
           {/if}
         </div>
         <div class="field">
           <label for="credit-photos">Photos</label>
-          <input id="credit-photos" type="text" list="people" placeholder="Add names" bind:value={creditText.photographer} />
+          <PeoplePicker bind:this={pickers[1]} id="credit-photos" {people} bind:value={credits.photographer} />
         </div>
         {#if !(isOpinion && s.cartoonOnTop)}
           <div class="field">
             <label for="credit-layout">Layout</label>
-            <input id="credit-layout" type="text" list="people" placeholder="Add names" bind:value={creditText.artist} />
+            <PeoplePicker bind:this={pickers[2]} id="credit-layout" {people} bind:value={credits.artist} />
           </div>
         {:else}
           <div class="field">
             <label for="credit-words2">Words</label>
-            <input id="credit-words2" type="text" list="people" placeholder="Add names" bind:value={creditText.writer} />
+            <PeoplePicker bind:this={pickers[2]} id="credit-words2" {people} bind:value={credits.writer} />
           </div>
         {/if}
-        <datalist id="people">{#each people as p}<option value={p}></option>{/each}</datalist>
       </div>
-      <p class="hint">Separate names with commas. A new name is added to Staff.</p>
+      <p class="hint">Pick from Staff. New names are added to Staff.</p>
       <hr />
       <div class="field">
         <span class="label">Body</span>
@@ -670,7 +672,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
     scheduledFor = iso;
     schedule = 'later';
     if (live && s.id) {
-      await save();
+      await saveNow();
       const res = await fetch(`/api/admin/stories/${s.id}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at: iso }) });
       if (res.ok) location.href = `/admin/stories/${s.id}?done=saved`;
     }
