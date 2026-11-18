@@ -6,3 +6,6 @@ dist/
 .DS_Store
 scripts/out/
 worker-configuration.d.ts
+
+# Local research notes and test data; kept out of this public repo
+research/
