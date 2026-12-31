@@ -1,11 +1,13 @@
+import type { PageImageBox } from '../core/page-images';
 import type { PrintPreviews } from './print-previews';
 
 /** The index is the reader's signal that every fitted page is ready. Always send it last. */
 async function savePreviews(
   id: number,
+  file: File,
   previews: PrintPreviews,
   signal: AbortSignal,
-  progress: (n: number) => void,
+  update: (text: string) => void,
 ) {
   const post = async (suffix: string, body: Blob) => {
     signal.throwIfAborted();
@@ -22,14 +24,27 @@ async function savePreviews(
   const send = async () => {
     for (const [i, page] of queue) {
       await post(`&page=${i + 1}`, page.image);
-      progress(++done);
+      update(`Saving page ${++done} of ${pages.length}…`);
     }
   };
   // The small turn grid is optional and can still help if a full page fails.
   const grid = sheet ? post('', sheet).catch(() => {}) : undefined;
   await Promise.all([grid, send(), send(), send()]);
-  const index = pages.map(({ width, height }) => ({ width, height }));
+  const index: PageImageBox[] = pages.map(({ width, height }) => ({ width, height }));
+  try {
+    update('Preparing high-resolution zoom…');
+    const { createZoomPages } = await import('./print-zoom');
+    await createZoomPages(file, signal, async (n, body, tiles) => {
+      update(`Saving zoom for page ${n} of ${pages.length}…`);
+      await post(`&zoom=${n}`, body);
+      index[n - 1].tiles = tiles;
+    });
+  } catch {
+    // Keep all fitted pages and any complete zoom packs. Other pages can zoom via PDF.
+    signal.throwIfAborted();
+  }
   await post('&index=1', new Blob([JSON.stringify(index)], { type: 'application/json' }));
+  return index.every((box) => box.tiles);
 }
 
 /** Start conversion alongside the PDF upload. Only send images after the server assigns an ID. */
@@ -60,11 +75,10 @@ export function preparePreviews(file: File, count: number, controller: AbortCont
       const data = await Promise.race([ready, stopped]);
       if (!data) return 'This issue exceeds the page preview limit.';
       if (data.pages.length !== count) throw new Error('Page count changed');
-      await Promise.race([
-        savePreviews(id, data, signal, (n) => update(`Saving page ${n} of ${count}…`)),
-        stopped,
-      ]);
-      return 'Pages optimized for reading.';
+      const complete = await Promise.race([savePreviews(id, file, data, signal, update), stopped]);
+      return complete
+        ? 'Pages optimized for reading.'
+        : 'Pages saved. Some pages will use the PDF for zoom.';
     } catch {
       controller.abort();
       return 'Page optimization failed. The reader will use the original PDF.';
