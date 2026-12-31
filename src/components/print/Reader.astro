@@ -31,7 +31,7 @@ const { title, siteName, pdfKey, backgroundColor, backgroundKey, audioKey, pageT
 const pdf = mediaUrl(pdfKey);
 ---
 <section class:list={['reader',{preview}]} data-reader data-boxes={Astro.props.boxes && JSON.stringify(Astro.props.boxes)} data-effect={pageTurn} data-color={backgroundColor} data-url={pdf} aria-label={title}>
-  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <svg class="reader-filters" width="0" height="0" aria-hidden="true">
     <filter id="reader-detail" color-interpolation-filters="sRGB">
       <feConvolveMatrix order="3" kernelMatrix="0 -0.25 0 -0.25 2 -0.25 0 -0.25 0" preserveAlpha="true" />
     </filter>

@@ -19,6 +19,10 @@
   letter-spacing: -0.01em;
   user-select: none;
 }
+/* The sharpening filter defines no visible content and must not take a grid row. */
+.reader-filters {
+  position: absolute;
+}
 .reader :focus-visible {
   outline-color: var(--reader-highlight);
   outline-offset: -2px;
