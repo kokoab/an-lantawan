@@ -15,6 +15,9 @@ export interface Issue {
   pdfKey: string;
   pdfBytes: number;
   coverKey: string | null;
+  coverMime: string | null;
+  coverWidth: number | null;
+  coverHeight: number | null;
   backgroundKey: string | null;
   backgroundColor: string;
   pageTurn: IssueRow['pageTurn'];
@@ -34,7 +37,14 @@ async function withFiles(db: Db, rows: IssueRow[]): Promise<Issue[]> {
   ];
   const files = ids.length
     ? await db
-        .select({ id: media.id, key: media.key, bytes: media.bytes })
+        .select({
+          id: media.id,
+          key: media.key,
+          bytes: media.bytes,
+          mime: media.mime,
+          width: media.width,
+          height: media.height,
+        })
         .from(media)
         .where(inArray(media.id, ids))
     : [];
@@ -42,6 +52,7 @@ async function withFiles(db: Db, rows: IssueRow[]): Promise<Issue[]> {
   return rows.flatMap((r) => {
     const pdf = byId.get(r.pdfId);
     if (!pdf) return [];
+    const cover = r.coverId ? byId.get(r.coverId) : undefined;
     return [
       {
         id: r.id,
@@ -57,7 +68,10 @@ async function withFiles(db: Db, rows: IssueRow[]): Promise<Issue[]> {
         backgroundColor: r.backgroundColor,
         pageTurn: r.pageTurn,
         audioKey: r.audioKey,
-        coverKey: r.coverId ? (byId.get(r.coverId)?.key ?? null) : null,
+        coverKey: cover?.key ?? null,
+        coverMime: cover?.mime ?? null,
+        coverWidth: cover?.width ?? null,
+        coverHeight: cover?.height ?? null,
       },
     ];
   });

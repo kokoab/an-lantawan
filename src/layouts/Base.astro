@@ -6,13 +6,17 @@ interface Props {
   title: string;
   /** What Facebook and Messenger show as the title, if it should differ from the page title. */
   shareTitle?: string | null;
+  /** Keep the shared reader page while the search canonical identifies the issue. */
+  sharePage?: number;
   description: string;
   /** Path of a social share image, relative to the site. */
   image?: string;
   themeColor?: string;
 }
-const { title, shareTitle, description, image, themeColor = '#FFFFFF' } = Astro.props;
+const { title, shareTitle, sharePage, description, image, themeColor = '#FFFFFF' } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const shareUrl = new URL(canonical);
+if (sharePage) shareUrl.searchParams.set('page', String(sharePage));
 ---
 
 <!doctype html>
@@ -27,7 +31,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:site_name" content="An Lantawan" />
     <meta property="og:title" content={shareTitle || title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
+    <meta property="og:url" content={shareUrl} />
     {image && <meta property="og:image" content={new URL(image, Astro.site)} />}
     <meta name="theme-color" content={themeColor} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

@@ -24,11 +24,28 @@ const boxes = await env.MEDIA.get(pageIndexKey(issue.pdfKey))
     index && index.size <= MAX_INDEX_BYTES ? pageBoxes(await index.json(), issue.pages) : undefined,
   )
   .catch(() => undefined);
-const start = Math.min(parsePage(Astro.url.searchParams.get('page')) ?? 1, boxes?.length ?? 1);
+const requested = Astro.url.searchParams.get('page');
+const page = requested ? parsePage(requested) : null;
+const sharePage = page ? Math.min(page, issue.pages ?? page) : undefined;
+const start = sharePage ?? 1;
 const opening = boxes ? spread(start, boxes.length, false) : [];
 ---
-<Base title={`${issue.title} · ${siteName}`} description={issue.description ?? `${siteName}, ${formatMonth(issue.publishedOn)}`} image={issue.coverKey ? mediaUrl(issue.coverKey) : undefined} themeColor="#111111">
+<Base
+  title={`${issue.title} · ${siteName}`}
+  description={issue.description ?? `${siteName}, ${formatMonth(issue.publishedOn)}`}
+  image={issue.coverKey ? mediaUrl(issue.coverKey) : undefined}
+  sharePage={sharePage}
+  themeColor="#111111"
+>
   <Fragment slot="head">
+    {issue.coverKey && <>
+      {issue.coverMime && <meta property="og:image:type" content={issue.coverMime} />}
+      {issue.coverWidth && issue.coverHeight && <>
+        <meta property="og:image:width" content={String(issue.coverWidth)} />
+        <meta property="og:image:height" content={String(issue.coverHeight)} />
+      </>}
+      <meta property="og:image:alt" content={`${issue.title} cover`} />
+    </>}
     {opening.map(n => (
       <link rel="preload" as="image" fetchpriority="high" media={n === start ? undefined : '(min-width: 768px)'} href={mediaUrl(pageImageKey(issue.pdfKey, n))} />
     ))}

@@ -27,7 +27,7 @@ function copyPdfAssets() {
 const BUILD_ID = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
 
 export default defineConfig({
-  site: 'https://an-lantawan.anlantawan.workers.dev',
+  site: 'https://anlantawan.com',
   output: 'server',
   adapter: cloudflare({ imageService: 'compile' }),
   integrations: [
