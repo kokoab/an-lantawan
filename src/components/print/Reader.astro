@@ -1,0 +1,90 @@
+---
+import Download from '../../assets/icons/admin/download.svg';
+import Plus from '../../assets/icons/admin/plus.svg';
+import Back from '../../assets/icons/reader/BackToPrint.svg';
+import Browse from '../../assets/icons/reader/BrowsePages.svg';
+import Zoom from '../../assets/icons/reader/Magnify.svg';
+import Music from '../../assets/icons/reader/Music.svg';
+import Next from '../../assets/icons/reader/Next.svg';
+import Sound from '../../assets/icons/reader/PageSound.svg';
+import Muted from '../../assets/icons/reader/PlayMusic.svg';
+import Prev from '../../assets/icons/reader/Previous.svg';
+import Full from '../../assets/icons/reader/ReadFullScreen.svg';
+import Minus from '../../assets/icons/reader/ZoomOut.svg';
+import Link from '../../assets/icons/social/link.svg';
+import { mediaUrl } from '../../lib/urls';
+import '../../styles/reader.css';
+
+interface Props {
+  title: string;
+  siteName?: string;
+  pdfKey: string;
+  backgroundColor: string;
+  backgroundKey: string | null;
+  audioKey: string | null;
+  pageTurn: string;
+  preview?: boolean;
+}
+const { title, siteName, pdfKey, backgroundColor, backgroundKey, audioKey, pageTurn, preview } =
+  Astro.props;
+const pdf = mediaUrl(pdfKey);
+---
+<section class:list={['reader',{preview}]} data-reader data-effect={pageTurn} data-color={backgroundColor} data-url={pdf} aria-label={title}>
+  <header>
+    {!preview && <a href="/print" class="reader-back" aria-label="Back to all print issues"><Back /><span>{siteName}</span></a>}
+    {preview ? <span class="reader-title">{title}</span> : <h1 class="reader-title">{title}</h1>}
+    <button type="button" data-sound title="Mute page turns" aria-label="Page-turn sound" aria-pressed="true"><Sound /><Muted /></button>
+    {audioKey && <>
+      <audio loop preload="none" src={mediaUrl(audioKey)}></audio>
+      <button type="button" data-music title="Play music" aria-label="Play music" aria-pressed="false"><Music /><span>Music off</span></button>
+    </>}
+    {!preview && <button type="button" data-copy-page disabled title="Copy page link" aria-label="Copy page link"><Link /></button>}
+    <a href={pdf} class="reader-download" title="Download PDF" aria-label="Download PDF" download><Download /></a>
+    <button type="button" data-fullscreen title="Read full screen" aria-label="Read full screen" hidden><Full /></button>
+  </header>
+  <div class="reader-stage">
+    <img class="reader-background" src={backgroundKey ? mediaUrl(backgroundKey) : undefined} alt="" hidden={!backgroundKey} />
+    <canvas role="img" aria-label={title}></canvas>
+    <button type="button" data-prev title="Previous page" aria-label="Previous page" disabled><Prev /></button>
+    <button type="button" data-next title="Next page" aria-label="Next page" disabled><Next /></button>
+    <div class="reader-load" role="status">
+      <span data-message>Open this issue as a PDF.</span>
+      <a href={pdf} target="_blank" rel="noopener">Open PDF</a>
+      <a href={pdf} download>Download PDF</a>
+    </div>
+  </div>
+  <footer>
+    <progress aria-label="Reading progress" value="0" max="1"></progress>
+    <button type="button" data-browse title="Browse pages and PDF options" aria-label="Browse pages and PDF options"><Browse /><span>Pages</span></button>
+    <div class="reader-paging">
+      <button type="button" data-prev disabled aria-label="Previous page" title="Previous page"><Prev /></button>
+      <button type="button" data-browse aria-label="Go to page" title="Go to page"><span data-count aria-live="polite">…</span></button>
+      <button type="button" data-next disabled aria-label="Next page" title="Next page"><Next /></button>
+    </div>
+    <div class="reader-zoom">
+      <button type="button" data-minus disabled aria-label="Zoom out" title="Zoom out"><Minus /></button>
+      <button type="button" data-reset aria-label="Fit to window" title="Fit to window">100%</button>
+      <button type="button" data-plus aria-label="Zoom in" title="Zoom in"><Plus /></button>
+      <button type="button" data-zoom aria-label="Zoom in" title="Zoom in"><Zoom /></button>
+    </div>
+  </footer>
+  <dialog aria-label="Pages">
+    <div><strong>Pages</strong><button type="button" data-close aria-label="Close pages">×</button></div>
+    <div class="reader-grid"></div>
+    <div><a href={pdf} target="_blank" rel="noopener">Open PDF</a><a href={pdf} download>Download PDF</a></div>
+  </dialog>
+  {!preview && <>
+    <div role="status" data-copy-status></div>
+    <dialog data-copy-dialog aria-label="Copy page link">
+      <div>
+        <strong>Copy page link</strong>
+        <form method="dialog"><button type="submit" aria-label="Close link">×</button></form>
+      </div>
+      <label>Copy this link manually<input type="text" readonly /></label>
+    </dialog>
+  </>}
+  <div role="alert" data-notice hidden></div>
+</section>
+<script>
+  import '../../scripts/reader/index';
+</script>
