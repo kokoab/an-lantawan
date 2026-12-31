@@ -20,8 +20,12 @@ const html = (init: ResponseInit = {}) =>
   });
 
 describe('which requests have an edge cache entry', () => {
-  it('shares one issue shell across reader pages while keeping catalogue pagination separate', () => {
-    expect(keyOf('/print/newsletter?page=7')).toBe(keyOf('/print/newsletter'));
+  it('keeps each reader page’s preload links and catalogue pagination separate', () => {
+    const shared = keyOf('/print/newsletter?page=7');
+    expect(shared).toBe(`${PREFIX}/print/newsletter?page=7`);
+    expect(shared).not.toBe(keyOf('/print/newsletter'));
+    expect(shared).not.toBe(keyOf('/print/newsletter?page=2'));
+    expect(shared).toBe(keyOf('/print/newsletter?utm_source=fb&page=7'));
     expect(keyOf('/print?page=2')).not.toBe(keyOf('/print'));
   });
 

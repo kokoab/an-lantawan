@@ -75,8 +75,6 @@ export function publicCacheKey(
   const options: Array<[string, string]> = [];
   for (const [name, value] of url.searchParams) {
     if (isTracking(name)) continue;
-    // The reader opens the selected PDF page client-side. The catalogue paginates on the server.
-    if (name === 'page' && /^\/print\/[^/]+$/.test(path)) continue;
     // An empty search box sends `q=`, which shows the same page as no `q`.
     if (name === 'q' && value.trim() === '') continue;
     if (!PAGE_OPTIONS.has(name)) return null;
