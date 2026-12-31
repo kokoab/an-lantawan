@@ -19,7 +19,6 @@
   letter-spacing: -0.01em;
   user-select: none;
 }
-/* The sharpening filter defines no visible content and must not take a grid row. */
 .reader-filters {
   position: absolute;
 }
@@ -246,6 +245,16 @@
   background: var(--sunrise-hover);
 }
 @media (max-width: 579px) {
+  /* Extra elements in an embedded browser must never push the paper into a toolbar row. */
+  .reader:not(.preview) > header {
+    grid-area: 1 / 1;
+  }
+  .reader:not(.preview) > .reader-stage {
+    grid-area: 2 / 1;
+  }
+  .reader:not(.preview) > footer {
+    grid-area: 3 / 1;
+  }
   .reader:not(.preview) footer,
   .reader:fullscreen footer {
     padding-left: 52px;
