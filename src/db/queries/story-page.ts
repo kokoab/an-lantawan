@@ -3,9 +3,9 @@ import { alias } from 'drizzle-orm/sqlite-core';
 import type { Doc } from '../../core/content/doc';
 import type { Db } from '../client';
 import { media, people, sections, stories, storyAuthors, storyTags, tags } from '../schema';
-import { listShelf } from './home';
+import { deskSections, listCartoons, listDesks, listShelf } from './home';
 import { liveStory } from './live';
-import { getSection, listNewest } from './stories';
+import { listNewest } from './stories';
 
 export type Credit = {
   name: string;
@@ -97,42 +97,42 @@ export type StoryPage = NonNullable<Awaited<ReturnType<typeof getStoryPage>>>;
 /** The article, Latest, Read next and the desk rail never repeat a story. */
 export async function listBesideStory(
   db: Db,
-  story: { id: number; section: { id: number; childIds: number[] } },
+  story: { id: number; section: { id: number; childIds: number[]; parentSlug?: string } },
 ) {
-  const [latest, sports, features, issues] = await Promise.all([
+  const [latest, sections, issues] = await Promise.all([
     listNewest(db, { exclude: [story.id], limit: 5 }),
-    getSection(db, 'sports'),
-    getSection(db, 'features'),
+    listDesks(db),
     listShelf(db, 2),
   ]);
   const exclude = [story.id, ...latest.map((s) => s.id)];
-  // Fetch up to three spare cards in each desk so Read next can take precedence in one round.
-  const desk = (section: typeof sports) =>
-    section
-      ? listNewest(db, {
-          sectionIds: [section.id, ...section.children.map((c) => c.id)],
-          exclude,
-          limit: 5,
-        })
-      : [];
-  const [next, sportCards, featureCards] = await Promise.all([
+  const opinion = sections.find((s) => s.slug === 'opinion');
+  const showStrip = story.section.parentSlug === 'opinion' || opinion?.id === story.section.id;
+  const desk = (slug: string) => {
+    const sectionIds = deskSections(sections, slug);
+    return sectionIds.length ? listNewest(db, { sectionIds, exclude, limit: 5 }) : [];
+  };
+  const [related, sportCards, featureCards, cartoons] = await Promise.all([
     listNewest(db, {
       sectionIds: [story.section.id, ...story.section.childIds],
       exclude,
-      limit: 3,
+      limit: showStrip ? 6 : 3,
     }),
-    desk(sports),
-    desk(features),
+    desk('sports'),
+    desk('features'),
+    showStrip ? listCartoons(db, sections, exclude) : [],
   ]);
-  const seen = new Set(next.map((s) => s.id));
+  const seen = new Set(cartoons.map((s) => s.id));
+  const next = related.filter((s) => !seen.has(s.id)).slice(0, 3);
+  for (const story of next) seen.add(story.id);
   const desks = [
-    { section: sports, cards: sportCards },
-    { section: features, cards: featureCards },
-  ].flatMap(({ section, cards }) => {
+    { slug: 'sports', cards: sportCards },
+    { slug: 'features', cards: featureCards },
+  ].flatMap(({ slug, cards }) => {
+    const section = sections.find((s) => s.slug === slug);
     const items = cards.filter((s) => !seen.has(s.id)).slice(0, 2);
     if (!section || !items.length) return [];
     for (const item of items) seen.add(item.id);
     return [{ title: section.name, slug: section.slug, items }];
   });
-  return { latest, next, desks, issues };
+  return { latest, next, desks, issues, cartoons, opinionTitle: opinion?.name ?? 'Opinion' };
 }

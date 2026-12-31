@@ -50,6 +50,50 @@ function takeUnseen(list: StorySummary[], seen: Set<number>, count: number) {
   return taken;
 }
 
+export function listDesks(db: Db) {
+  return db
+    .select({
+      id: sections.id,
+      parentId: sections.parentId,
+      slug: sections.slug,
+      name: sections.name,
+    })
+    .from(sections)
+    .where(isNull(sections.archivedAt));
+}
+
+type Desks = Awaited<ReturnType<typeof listDesks>>;
+
+export function deskSections(desks: Desks, slug: string) {
+  const section = desks.find((s) => s.slug === slug);
+  return section
+    ? desks.filter((s) => s.id === section.id || s.parentId === section.id).map((s) => s.id)
+    : [];
+}
+
+export function listCartoons(db: Db, desks: Desks, exclude: number[]) {
+  const sectionIds = deskSections(desks, 'opinion');
+  if (!sectionIds.length) return [];
+  // The WordPress importer set cartoonOnTop on every Opinion cover. For those records
+  // editors confirm the artwork by adding the “Editorial cartoon” tag in the story editor.
+  const confirmed = db
+    .select({ id: storyTags.storyId })
+    .from(storyTags)
+    .innerJoin(tags, eq(tags.id, storyTags.tagId))
+    .where(eq(tags.slug, 'editorial-cartoon'));
+  return listNewest(db, {
+    sectionIds,
+    where: and(
+      eq(stories.cartoonOnTop, true),
+      inArray(stories.kind, ['opinion', 'editorial', 'cartoon']),
+      isNotNull(stories.coverId),
+      or(isNull(stories.wpId), inArray(stories.id, confirmed)),
+    ),
+    exclude,
+    limit: SHOWN.cartoons,
+  });
+}
+
 /** Reserve the pin and Latest before selecting cartoons, so neither can be displaced by the strip. */
 export async function getHomepage(db: Db, override?: { pinnedId: number | null }) {
   const [copy, pool, desks, shelf] = await Promise.all([
@@ -59,15 +103,7 @@ export async function getHomepage(db: Db, override?: { pinnedId: number | null }
       'home.pinned_story_id': null as number | null,
     }),
     listNewest(db, { limit: 1 + SHOWN.latest }),
-    db
-      .select({
-        id: sections.id,
-        parentId: sections.parentId,
-        slug: sections.slug,
-        name: sections.name,
-      })
-      .from(sections)
-      .where(isNull(sections.archivedAt)),
+    listDesks(db),
     listShelf(db, 4),
   ]);
 
@@ -81,36 +117,15 @@ export async function getHomepage(db: Db, override?: { pinnedId: number | null }
   const exclude = [...seen];
 
   // Fetch each section family from its date indexes. Only Opinion overlaps the cartoon strip.
-  // The WordPress importer set cartoonOnTop on every Opinion cover. For those records
-  // editors confirm the artwork by adding the “Editorial cartoon” tag in the story editor.
-  const confirmed = db
-    .select({ id: storyTags.storyId })
-    .from(storyTags)
-    .innerJoin(tags, eq(tags.id, storyTags.tagId))
-    .where(eq(tags.slug, 'editorial-cartoon'));
   const desk = (slug: string) => desks.find((s) => s.slug === slug);
-  const family = (slug: string, limit: number, cartoonsOnly = false) => {
-    const section = desk(slug);
-    if (!section) return [];
-    return listNewest(db, {
-      sectionIds: desks
-        .filter((s) => s.id === section.id || s.parentId === section.id)
-        .map((s) => s.id),
-      where: cartoonsOnly
-        ? and(
-            eq(stories.cartoonOnTop, true),
-            inArray(stories.kind, ['opinion', 'editorial', 'cartoon']),
-            isNotNull(stories.coverId),
-            or(isNull(stories.wpId), inArray(stories.id, confirmed)),
-          )
-        : ne(stories.kind, 'explainer'),
-      exclude,
-      limit,
-    });
+  const family = (slug: string, limit: number) => {
+    const sectionIds = deskSections(desks, slug);
+    if (!sectionIds.length) return [];
+    return listNewest(db, { sectionIds, where: ne(stories.kind, 'explainer'), exclude, limit });
   };
   const [strip, newsList, featureList, sportsList, opinionList, explainerList, leadBody] =
     await Promise.all([
-      family('opinion', SHOWN.cartoons, true),
+      listCartoons(db, desks, exclude),
       family('news', SHOWN.news),
       family('features', SHOWN.features),
       family('sports', SHOWN.sports),

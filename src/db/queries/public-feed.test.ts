@@ -664,6 +664,15 @@ describe.each([
         sqlite.prepare("UPDATE stories SET kind = 'explainer' WHERE id = ?").run(explainer.id);
         const home = await getHomepage(db);
         expect(ids(home.cartoons)).toEqual([cartoon.id]);
+        const section = { id: SECTION.opinion, childIds: [6, 7], parentSlug: 'opinion' };
+        const beside = await listBesideStory(db, { id: graphic.id, section });
+        expect(ids(beside.cartoons)).toEqual([cartoon.id]);
+        expect(ids(beside.next)).not.toContain(cartoon.id);
+        expect((await listBesideStory(db, { id: cartoon.id, section })).cartoons).toEqual([]);
+        expect(
+          (await listBesideStory(db, { id: 1, section: { id: SECTION.news, childIds: [] } }))
+            .cartoons,
+        ).toEqual([]);
         expect(ids(home.opinion)).not.toContain(explainer.id);
       } finally {
         sqlite.exec('ROLLBACK TO imported; RELEASE imported');

@@ -5,6 +5,7 @@ import { db } from '../../db/client';
 import { listBesideStory, type StoryPage } from '../../db/queries/story-page';
 import { storyLabel, storyUrl } from '../../lib/urls';
 import Blocks from '../content/Blocks.astro';
+import HomeOpinion from '../home/HomeOpinion.astro';
 import StoryPhoto from '../stories/StoryPhoto.astro';
 import ArticleSidebar from './ArticleSidebar.astro';
 import Credits from './Credits.astro';
@@ -24,6 +25,11 @@ const { blocks, caption, alt } = articleCover(cover, story.body.content);
 const url = new URL(storyUrl(story), import.meta.env.DEV ? Astro.url : Astro.site).toString();
 ---
 
+{beside.cartoons.length > 0 && (
+  <div class="band framed cartoon-band">
+    <HomeOpinion title={beside.opinionTitle} cartoons={beside.cartoons} />
+  </div>
+)}
 <div class="band framed article-layout">
   <article data-reading-article>
     <header>
@@ -72,6 +78,7 @@ const url = new URL(storyUrl(story), import.meta.env.DEV ? Astro.url : Astro.sit
     padding-block: 18px 24px;
     overflow-wrap: anywhere;
   }
+  .cartoon-band.framed::before,
   .article-layout.framed::before {
     content: none;
   }
