@@ -1,3 +1,4 @@
+import { createCanvas } from '@napi-rs/canvas';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { deleteMedia } from '../db/queries/admin/media';
 import { media } from '../db/schema';
@@ -11,6 +12,11 @@ const state = vi.hoisted(() => ({
 vi.mock('cloudflare:workers', () => ({
   env: {
     MEDIA: {
+      list: async ({ prefix }: { prefix: string }) => ({
+        objects: [...state.objects.keys()]
+          .filter((key) => key.startsWith(prefix))
+          .map((key) => ({ key })),
+      }),
       put: async (key: string, bytes: Uint8Array, options: { onlyIf: Headers }) => {
         if (options.onlyIf.get('If-None-Match') === '*' && state.objects.has(key)) return null;
         state.objects.set(key, bytes);
@@ -126,5 +132,40 @@ it('goes when its PDF goes, even if the PDF is deleted during the write', async 
 
   state.afterPut = () => deleteMedia(context.db, id);
   expect((await send(jpeg(1536, 512))).status).toBe(404);
+  expect(state.objects.size).toBe(0);
+});
+
+it('only enables fitted pages after all of them exist beside the right PDF', async () => {
+  const webp = createCanvas(1200, 1800).encodeSync('webp', 90);
+  const box = { width: 400, height: 600 };
+  const index = new TextEncoder().encode(JSON.stringify([box, box]));
+  const commit = () => send(index, `id=${id}&index=1`);
+  expect((await send(webp, `id=${id}&page=2`)).status).toBe(200);
+  expect((await commit()).status).toBe(422);
+  expect(state.objects.has(`${key}.pages.json`)).toBe(false);
+  expect((await send(webp, `id=${id}&page=1`)).status).toBe(200);
+  expect((await send(webp, `id=${id}&page=1`)).status).toBe(409);
+  expect((await commit()).status).toBe(200);
+  expect([...state.objects.keys()]).toEqual([
+    `${key}.p2.webp`,
+    `${key}.p1.webp`,
+    `${key}.pages.json`,
+  ]);
+  expect(state.objects.get(`${key}.pages.json`)).toEqual(index);
+  await removeStored(key);
+  expect(state.objects.size).toBe(0);
+});
+
+it('rejects invalid fitted pages and malformed indexes', async () => {
+  const image = createCanvas(1800, 300).encodeSync('webp', 90);
+  for (const page of ['0', '49', '2&index=1', 'x']) {
+    expect((await send(image, `id=${id}&page=${page}`)).status).toBe(422);
+  }
+  for (const data of [image.slice(0, -1), jpeg(300, 300), new Uint8Array(10)]) {
+    expect((await send(data, `id=${id}&page=1`)).status).toBe(422);
+  }
+  for (const text of ['{', '[]', '[{"width":0,"height":1}]']) {
+    expect((await send(new TextEncoder().encode(text), `id=${id}&index=1`)).status).toBe(422);
+  }
   expect(state.objects.size).toBe(0);
 });

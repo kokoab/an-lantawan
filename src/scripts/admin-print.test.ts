@@ -9,8 +9,18 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('./reader/pdf', () => ({ inspectPdf: async () => 4 }));
 vi.mock('./print-previews', () => ({
-  createTurnSheet: (_: File, signal: AbortSignal) =>
-    new Promise<Blob | null>((finish, fail) => state.sheets.push({ signal, finish, fail })),
+  createPrintPreviews: (_: File, signal: AbortSignal) =>
+    new Promise<Blob | null>((finish, fail) => state.sheets.push({ signal, finish, fail })).then(
+      (sheet) =>
+        sheet && {
+          sheet,
+          pages: Array.from({ length: 4 }, () => ({
+            image: new Blob(['page'], { type: 'image/webp' }),
+            width: 600,
+            height: 900,
+          })),
+        },
+    ),
 }));
 
 /** Just the parts of an element the uploader touches. */
@@ -99,7 +109,18 @@ it('frees the form as soon as the PDF is saved, then sends the previews', async 
 
   const sheet = new Blob(['jpeg']);
   state.sheets[0].finish(sheet);
-  await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(6));
+  expect(sent.mock.calls.map(([url]) => url.split('&')[1])).toEqual([
+    undefined,
+    'page=1',
+    'page=2',
+    'page=3',
+    'page=4',
+    'index=1',
+  ]);
+  expect(JSON.parse(await (sent.mock.calls[5][1].body as Blob).text())).toEqual(
+    Array(4).fill({ width: 600, height: 900 }),
+  );
   expect(sent.mock.calls[0][0]).toBe('/api/admin/pdf-preview?id=7');
   expect(sent.mock.calls[0][1]).toMatchObject({ method: 'POST', body: sheet });
 });
@@ -155,21 +176,20 @@ async function saveWithPendingPreviews() {
 
 it('holds a save until the previews are sent, then submits once with the same button', async () => {
   await saveWithPendingPreviews();
-  const ready = parts['[data-pdf-status]'].textContent;
   expect(press()).toBe(false);
   expect(submit.disabled).toBe(true);
-  expect(parts['[data-pdf-status]'].textContent).toMatch(/up to 10 seconds/);
+  expect(parts['[data-pdf-status]'].textContent).toMatch(/Preparing pages/);
   expect(requestSubmit).not.toHaveBeenCalled();
 
   state.sheets[0].finish(new Blob(['jpeg']));
   await vi.waitFor(() => expect(requestSubmit).toHaveBeenCalledExactlyOnceWith(submit));
-  expect(sent).toHaveBeenCalledOnce();
+  expect(sent).toHaveBeenCalledTimes(6);
   expect(submit.disabled).toBe(false);
-  expect(parts['[data-pdf-status]'].textContent).toBe(ready);
+  expect(parts['[data-pdf-status]'].textContent).toMatch(/optimized/);
   expect(press()).toBe(true);
 });
 
-it('saves anyway when the previews fail or take over 10 seconds', async () => {
+it('saves anyway when the previews fail or stall for 30 seconds', async () => {
   await saveWithPendingPreviews();
   press();
   state.sheets[0].fail(new Error('Out of memory'));
@@ -177,10 +197,10 @@ it('saves anyway when the previews fail or take over 10 seconds', async () => {
 
   await pick();
   await vi.waitFor(() => expect(state.sheets).toHaveLength(2));
-  Upload.last.finish(8);
   vi.useFakeTimers();
+  Upload.last.finish(8);
   press();
-  await vi.advanceTimersByTimeAsync(9_900);
+  await vi.advanceTimersByTimeAsync(29_900);
   expect(requestSubmit).toHaveBeenCalledOnce();
   await vi.advanceTimersByTimeAsync(200);
   expect(requestSubmit).toHaveBeenCalledTimes(2);
@@ -195,4 +215,18 @@ it('doesn’t save if the dialog is closed during the wait', async () => {
   state.sheets[0].finish(new Blob(['jpeg']));
   await vi.waitFor(() => expect(submit.disabled).toBe(false));
   expect(requestSubmit).not.toHaveBeenCalled();
+});
+
+it('leaves the PDF readable and never activates a partial set of pages', async () => {
+  await saveWithPendingPreviews();
+  sent
+    .mockResolvedValueOnce(new Response())
+    .mockResolvedValueOnce(new Response(null, { status: 422 }));
+  state.sheets[0].finish(new Blob(['sheet']));
+  await vi.waitFor(() =>
+    expect(parts['[data-pdf-status]'].textContent).toMatch(/optimization failed/),
+  );
+  expect(sent.mock.calls.some(([url]) => url.includes('&index='))).toBe(false);
+  expect(parts['[data-pdf-id]'].value).toBe('7');
+  expect(press()).toBe(true);
 });

@@ -76,6 +76,9 @@ const isImage = file.kind === 'image';
   <a slot="actions" class="btn btn-secondary" href={mediaUrl(file.key)} target="_blank" rel="noopener">
     Open the file
   </a>
+  {file.kind === 'pdf' && Astro.url.searchParams.get('previews') === 'failed' && (
+    <p role="status">Page optimization failed. The reader will use the original PDF.</p>
+  )}
   {errors.form && <p class="admin-error-summary" role="alert">{errors.form}</p>}
   <div class="columns main-side">
     <form class="panel form" method="post">

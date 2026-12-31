@@ -1,40 +1,62 @@
-/** One JPEG with every page of a short issue, so the reader has something to show mid-turn. */
-import { TURN_HEIGHT, TURN_WIDTH, turnSheetSize, turnSlot } from '../core/turn-sheet';
+import { PAGE_EDGE } from '../core/page-images';
+import type { PageBox } from '../core/reader';
+import { TURN_LIMIT, turnSheetSize, turnSlot } from '../core/turn-sheet';
 import { openLocalPdf, rasterize } from './reader/pdf';
 
-/** Pages are drawn at twice their size on the sheet, then reduced, to keep small type smooth. */
-const DENSITY = 2;
-const QUALITY = 0.8;
+export interface PrintPreviews {
+  sheet: Blob | null;
+  pages: (PageBox & { image: Blob })[];
+}
 
-/** Null when the issue is outside the sheet's page limits. Rejects if stopped or unreadable. */
-export async function createTurnSheet(
+function encode(canvas: HTMLCanvasElement, type: string, quality: number) {
+  return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+}
+
+/** Render each page once. Keep only compressed images and the small page-turn grid. */
+export async function createPrintPreviews(
   file: File,
-  signal: AbortSignal = new AbortController().signal,
-): Promise<Blob | null> {
+  signal: AbortSignal,
+  progress: (n: number) => void = () => {},
+): Promise<PrintPreviews | null> {
   const task = openLocalPdf(file);
   const canvas = document.createElement('canvas');
   try {
     const doc = await task.promise;
+    if (doc.numPages > TURN_LIMIT) return null;
     const size = turnSheetSize(doc.numPages);
-    if (!size) return null;
-    canvas.width = size.width;
-    canvas.height = size.height;
-    const context = canvas.getContext('2d', { alpha: false });
-    if (!context) return null;
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, size.width, size.height);
-    context.imageSmoothingQuality = 'high';
-
-    for (let number = 1; number <= doc.numPages; number++) {
-      const cell = { width: TURN_WIDTH, height: TURN_HEIGHT };
-      const [sheet] = await rasterize(doc, [number], cell, DENSITY, signal);
-      const slot = turnSlot(number, sheet.page.getViewport({ scale: 1 }));
-      // The page fills its whole bitmap, which is up to a pixel larger than the fitted size.
-      context.drawImage(sheet.canvas, slot.x, slot.y, slot.width, slot.height);
-      sheet.canvas.width = sheet.canvas.height = 0;
-      sheet.page.cleanup();
+    const context = size && canvas.getContext('2d', { alpha: false });
+    if (size && context) {
+      canvas.width = size.width;
+      canvas.height = size.height;
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, size.width, size.height);
+      context.imageSmoothingQuality = 'high';
     }
-    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
+    const pages: PrintPreviews['pages'] = [];
+    let nativeWebp = true;
+    for (let n = 1; n <= doc.numPages; n++) {
+      signal.throwIfAborted();
+      const [sheet] = await rasterize(doc, [n], { width: PAGE_EDGE, height: PAGE_EDGE }, 1, signal);
+      try {
+        const { width, height } = sheet.page.getViewport({ scale: 1 });
+        const slot = turnSlot(n, { width, height });
+        context?.drawImage(sheet.canvas, slot.x, slot.y, slot.width, slot.height);
+        signal.throwIfAborted();
+        let image = nativeWebp ? await encode(sheet.canvas, 'image/webp', 0.9) : null;
+        // Safari may return PNG for WebP. Send a high-quality JPEG for server conversion.
+        if (image?.type !== 'image/webp') {
+          nativeWebp = false;
+          image = await encode(sheet.canvas, 'image/jpeg', 0.97);
+        }
+        if (!image?.size) throw new Error('Page encoding failed');
+        pages.push({ image, width, height });
+        progress(n);
+      } finally {
+        sheet.canvas.width = sheet.canvas.height = 0;
+        sheet.page.cleanup();
+      }
+    }
+    return { pages, sheet: context ? await encode(canvas, 'image/jpeg', 0.8) : null };
   } finally {
     canvas.width = canvas.height = 0;
     await task.destroy();

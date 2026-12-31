@@ -74,6 +74,8 @@ Everything on the public site is edited at `/admin`:
 
 A story scheduled for later goes live by itself at its time; nothing needs to run. To give someone admin access, add their Google email under Editors. While the Google sign-in app is in testing mode, also add them as a test user in Google Cloud.
 
+Uploading a PDF in **Print issues** or **Photos and files** automatically prepares WebP pages for issues up to 48 pages. Keep the tab open while the pages are saved. The reader uses the original PDF for detailed zoom and downloads, for longer issues, and if conversion fails. The page index is written last so incomplete sets never go live.
+
 ## Changing the database
 
 1. Edit the tables in `src/db/schema/`.

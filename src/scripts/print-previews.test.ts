@@ -23,6 +23,9 @@ vi.mock('./reader/pdf', () => ({
     const box = state.boxes[number - 1];
     const [{ width, height }] = fitPages([box], area);
     const canvas = {
+      toBlob(done: BlobCallback, type: string) {
+        done(new Blob(['page'], { type }));
+      },
       width: Math.ceil(width * density),
       height: Math.ceil(height * density),
     };
@@ -31,7 +34,7 @@ vi.mock('./reader/pdf', () => ({
   },
 }));
 
-const { createTurnSheet } = await import('./print-previews');
+const { createPrintPreviews } = await import('./print-previews');
 const file = new File(['%PDF-1.7'], 'issue.pdf');
 const context = { fillStyle: '', imageSmoothingQuality: '', fillRect: vi.fn(), drawImage: vi.fn() };
 const encoded: PageBox[] = [];
@@ -57,7 +60,14 @@ it('centres mixed pages on white without stretching them', async () => {
   const wide = { width: 600, height: 300 };
   const a4 = { width: 595.28, height: 841.89 };
   state.boxes = [tall, wide, a4, tall, wide];
-  expect((await createTurnSheet(file))?.type).toBe('image/jpeg');
+  const result = await createPrintPreviews(file, new AbortController().signal);
+  expect(result?.sheet?.type).toBe('image/jpeg');
+  expect(
+    result?.pages.map(({ image, width, height }) => {
+      expect(image.type).toBe('image/webp');
+      return { width, height };
+    }),
+  ).toEqual(state.boxes);
   expect(encoded).toEqual([{ width: 1536, height: 1024 }]);
   expect(context.fillStyle).toBe('#fff');
   expect(context.fillRect).toHaveBeenCalledWith(0, 0, 1536, 1024);
@@ -71,12 +81,16 @@ it('centres mixed pages on white without stretching them', async () => {
   expect(state.destroy).toHaveBeenCalledOnce();
 });
 
-it('skips issues outside 2–48 pages', async () => {
-  for (const count of [1, 49]) {
-    state.boxes = Array(count).fill({ width: 1, height: 1 });
-    expect(await createTurnSheet(file)).toBeNull();
-  }
-  expect(state.bitmaps).toHaveLength(0);
+it('optimizes a single page without a grid and skips issues beyond the limit', async () => {
+  const box = { width: 1, height: 1 };
+  state.boxes = [box];
+  const { signal } = new AbortController();
+  const single = await createPrintPreviews(file, signal);
+  expect(single?.pages).toHaveLength(1);
+  expect(single?.sheet).toBeNull();
+  state.boxes = Array(49).fill(box);
+  expect(await createPrintPreviews(file, signal)).toBeNull();
+  expect(state.bitmaps).toHaveLength(1);
   expect(state.destroy).toHaveBeenCalledTimes(2);
 });
 
@@ -84,7 +98,7 @@ it('stops between pages and frees the document', async () => {
   state.boxes = Array(3).fill({ width: 1, height: 1 });
   const stop = new AbortController();
   context.drawImage.mockImplementationOnce(() => stop.abort());
-  await expect(createTurnSheet(file, stop.signal)).rejects.toThrow(/abort/i);
+  await expect(createPrintPreviews(file, stop.signal)).rejects.toThrow(/abort/i);
   expect(state.bitmaps).toHaveLength(1);
   expect(state.destroy).toHaveBeenCalledOnce();
   expect(encoded).toHaveLength(0);

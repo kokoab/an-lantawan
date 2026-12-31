@@ -1,6 +1,7 @@
 import type { PageBox } from './reader';
 import { TURN_LIMIT } from './turn-sheet';
 
+export const PAGE_EDGE = 1800;
 export const pageIndexKey = (pdf: string) => `${pdf}.pages.json`;
 export const pageImageKey = (pdf: string, n: number) => `${pdf}.p${n}.webp`;
 export const isPageAsset = (key: string) => /\.pdf\.p(?:ages\.json|\d+\.webp)$/i.test(key);

@@ -1,5 +1,7 @@
 import { MAX_BYTES } from '../core/media';
 
+import { preparePreviews } from './save-previews';
+
 const input = document.querySelector<HTMLInputElement>('#upload-file');
 const form = input?.form;
 const message = form?.querySelector<HTMLElement>('[data-upload-message]');
@@ -22,12 +24,15 @@ if (form && input && message && submit) {
     submit.disabled = input.disabled = true;
     message.className = 'hint';
     message.textContent = 'Checking the PDF…';
+    let count: number;
     try {
       const { inspectPdf } = await import('./reader/pdf');
-      await inspectPdf(file);
+      count = await inspectPdf(file);
     } catch {
       return error('Choose an unlocked PDF with up to 2,000 pages that opens in a browser.');
     }
+    const controller = new AbortController();
+    const save = preparePreviews(file, count, controller);
     message.textContent = 'Uploading the PDF…';
     try {
       const response = await fetch(`/api/admin/pdf?name=${encodeURIComponent(file.name)}`, {
@@ -41,9 +46,18 @@ if (form && input && message && submit) {
         error?: string;
       };
       if (response.ok && result.ok && result.item) {
-        location.assign(`/admin/media/${result.item.id}?done=uploaded`);
-      } else error(result.error ?? 'The upload didn’t finish. Try again.');
+        const status = await save(result.item.id, (text) => {
+          message.textContent = text;
+        });
+        const warning = controller.signal.aborted ? '&previews=failed' : '';
+        message.textContent = status;
+        location.assign(`/admin/media/${result.item.id}?done=uploaded${warning}`);
+      } else {
+        controller.abort();
+        error(result.error ?? 'The upload didn’t finish. Try again.');
+      }
     } catch {
+      controller.abort();
       error('The upload didn’t finish. Check your connection and try again.');
     }
   });

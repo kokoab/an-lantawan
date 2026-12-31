@@ -4,6 +4,8 @@
  */
 import { MAX_BYTES } from '../core/media';
 
+import { preparePreviews } from './save-previews';
+
 const MB = 1024 * 1024;
 
 const MAX = MAX_BYTES.pdf;
@@ -14,19 +16,6 @@ const timeLeft = (seconds: number) => {
   if (seconds < 90) return `About ${Math.round(seconds / 5) * 5} seconds left.`;
   return `About ${Math.round(seconds / 60)} minutes left.`;
 };
-
-/** Leaving the page stops unfinished previews, so saving the form waits for them this long. */
-const PREVIEW_WAIT = 10_000;
-
-/** Previews are a bonus: the PDF is already saved, so a failure only means the reader has none. */
-async function saveTurnSheet(id: number, sheet: Promise<Blob | null>, signal: AbortSignal) {
-  try {
-    const body = await sheet;
-    if (body) await fetch(`/api/admin/pdf-preview?id=${id}`, { method: 'POST', body, signal });
-  } catch {
-    // Stopped, or the pages couldn't be drawn or sent.
-  }
-}
 
 for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) {
   const q = <T extends Element>(s: string) => root.querySelector<T>(s);
@@ -122,11 +111,7 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) 
     }
     cancel.hidden = false;
     const previews = new AbortController();
-    const sheet = import('./print-previews').then((m) =>
-      m.createTurnSheet(picked, previews.signal),
-    );
-    // It can fail long before the upload ends, when saveTurnSheet starts listening.
-    sheet.catch(() => {});
+    const save = preparePreviews(picked, pageCount, previews);
     const stop = () => {
       previews.abort();
       restore();
@@ -159,7 +144,14 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) 
         root.dispatchEvent(new CustomEvent('pdfchange', { bubbles: true, detail: url }));
         savedPreviews?.abort();
         savedPreviews = previews;
-        const saving = saveTurnSheet(res.item.id, sheet, previews.signal).then(() => {
+        const summary = status.textContent;
+        const update = (detail: string) => {
+          if (savedPreviews !== previews) return;
+          before.status = `${summary} ${detail}`;
+          if (progress.hidden) status.textContent = before.status;
+        };
+        const saving = save(res.item.id, update).then((result) => {
+          update(result);
           if (savingPreviews === saving) savingPreviews = null;
         });
         savingPreviews = saving;
@@ -190,19 +182,11 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) 
     const dialog = form.closest('dialog');
     dialog?.addEventListener('close', close, { once: true });
     lock(true);
-    status.textContent = 'Finishing the page previews. This takes up to 10 seconds.';
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const limit = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, PREVIEW_WAIT);
-    });
-    await Promise.race([savingPreviews, limit]);
-    clearTimeout(timer);
+    await savingPreviews;
     dialog?.removeEventListener('close', close);
     status.textContent = before.status;
     lock(false);
     if (closed) return;
-    savedPreviews?.abort();
-    savingPreviews = null;
     form.requestSubmit(event.submitter);
   };
   // Capture runs this before the page's other submit listeners.
