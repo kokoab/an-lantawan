@@ -1,5 +1,6 @@
 ---
 import IssueCover from '../../components/print/IssueCover.astro';
+import IssueList from '../../components/print/IssueList.astro';
 import PageHead from '../../components/site/PageHead.astro';
 import Pagination from '../../components/stories/Pagination.astro';
 import { parsePage } from '../../core/paging';
@@ -30,7 +31,8 @@ const result = await listIssues(db, {
 });
 const { 'page.print.intro': intro } = await getSettings(db, settingDefaults('page.print.intro'));
 const latest = page === 1 ? result.issues[0] : null;
-const earlier = page === 1 ? result.issues.slice(1) : result.issues;
+const recent = latest ? result.issues.slice(1, 4) : [];
+const earlier = latest ? result.issues.slice(4) : result.issues;
 const pages = Math.max(1, Math.ceil(Math.max(0, result.total - 1) / PER_PAGE));
 if (page > pages) return Astro.rewrite('/404');
 
@@ -68,11 +70,11 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
   {
     latest && (
       <section class="band framed latest" aria-labelledby="latest-issue">
-        <a class="latest-cover" href={`/print/${latest.slug}`} tabindex="-1" aria-hidden="true">
-          <IssueCover issue={latest} large />
+        <a class="latest-cover story-link" href={`/print/${latest.slug}`} tabindex="-1" aria-hidden="true">
+          <div class="story-art"><div class="photo-crop"><IssueCover issue={latest} large /></div></div>
         </a>
         <div class="latest-text">
-          <p class="kicker">Latest issue: {kindLabel(latest.kind)}</p>
+          <p class="kicker">Latest issue · {kindLabel(latest.kind)}</p>
           <h2 id="latest-issue">
             <a href={`/print/${latest.slug}`}>{latest.title}</a>
           </h2>
@@ -94,13 +96,19 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
             </div>
           </dl>
           <div class="actions">
-            <a class="btn btn-primary" href={`/print/${latest.slug}`}>
+            <a class="btn btn-sunrise" href={`/print/${latest.slug}`}>
               Read the issue
             </a>
             <a class="btn btn-secondary" href={mediaUrl(latest.pdfKey)} download>
               Download PDF
             </a>
           </div>
+          {recent.length > 0 && (
+            <section class="recent" aria-labelledby="recent-issues">
+              <h3 id="recent-issues">Earlier issues</h3>
+              <IssueList issues={recent} compact />
+            </section>
+          )}
         </div>
       </section>
     )
@@ -110,24 +118,12 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
     earlier.length > 0 && (
       <section class="band framed archive" aria-labelledby="earlier-issues">
         <div class="archive-head">
-          <h2 id="earlier-issues">{page === 1 ? 'Earlier issues' : `Page ${page}`}</h2>
+          <h2 id="earlier-issues">{page === 1 ? 'More issues' : `Page ${page}`}</h2>
           <p>
-            {earlier.length} of {Math.max(0, result.total - 1)}
+            {earlier.length + recent.length} of {Math.max(0, result.total - 1)}
           </p>
         </div>
-        <ul class="issues">
-          {earlier.map((i) => (
-            <li>
-              <a href={`/print/${i.slug}`}>
-                <IssueCover issue={i} />
-                <span class="issue-title">{i.title}</span>
-                <span class="issue-meta">
-                  {kindLabel(i.kind)}, {formatMonth(i.publishedOn)}
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <IssueList issues={earlier} />
         <Pagination page={page} pages={pages} href={(p) => href(kind.param, p)} />
       </section>
     )
@@ -164,7 +160,23 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
     padding-block: 40px 56px;
   }
   .latest-cover {
-    max-width: 400px;
+    width: min(100%, 400px);
+    align-self: center;
+  }
+  .latest-cover :global(.cover) {
+    aspect-ratio: 1 / 1.414;
+  }
+  .recent {
+    width: 100%;
+    border-top: 1px solid var(--grey-300);
+    padding-top: 20px;
+    margin-top: 12px;
+  }
+  .recent h3 {
+    margin: 0 0 20px;
+    font-size: 24px;
+    line-height: 28px;
+    letter-spacing: -0.03em;
   }
   .latest-text {
     display: flex;
@@ -194,7 +206,8 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
   }
   .facts {
     display: flex;
-    gap: 40px;
+    flex-wrap: wrap;
+    gap: 12px clamp(20px, 4vw, 56px);
     align-self: stretch;
     padding-top: 16px;
     border-top: 1px solid var(--grey-300);
@@ -231,51 +244,22 @@ const kindLabel = (k: IssueKind) => (k === 'newsletter' ? 'Newsletter' : 'Specia
     font-size: 14px;
     color: var(--grey-600);
   }
-  .issues {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 32px 16px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .issues a {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .issue-title {
-    margin-top: 12px;
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 22px;
-    letter-spacing: -0.02em;
-  }
-  .issues a:hover .issue-title {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .issue-meta {
-    font-size: 13px;
-    color: var(--grey-600);
+  @media (max-width: 539px) {
+    .actions { width: 100%; }
+    .actions .btn { flex: 1; padding-inline: 10px; font-size: 14px; }
+    .latest-cover { max-width: 290px; }
   }
   @media (min-width: 768px) {
-    .issues {
-      grid-template-columns: repeat(4, 1fr);
-      gap: 40px 24px;
+    .latest {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      align-items: center;
+      gap: clamp(32px, 4vw, 56px);
+      padding-block: 52px 76px;
     }
+    .latest-cover { width: 100%; }
   }
   @media (min-width: 1024px) {
-    .latest {
-      flex-direction: row;
-      align-items: center;
-      gap: 48px;
-      padding-block: 64px 96px;
-    }
-    .latest-cover {
-      flex: 0 0 calc((100% - 48px) * 432 / 1168);
-      max-width: none;
-    }
     .latest h2 {
       font-size: 52px;
       line-height: 56px;
