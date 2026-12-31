@@ -6,6 +6,7 @@ import {
   type PDFPageProxy,
 } from 'pdfjs-dist';
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import type { PageImageBox } from '../../core/page-images';
 import { fitPages, type PageBox } from '../../core/reader';
 import { type Detail, renderTask } from './detail';
 import { drawPageImage, type ImagePage, imageDocument } from './page-images';
@@ -27,7 +28,7 @@ const pdfOptions = {
   canvasMaxAreaInBytes: 32 * 1024 * 1024,
 };
 
-export function openPdf(url: string, compact = false, boxes?: PageBox[]) {
+export function openPdf(url: string, compact = false, boxes?: PageImageBox[]) {
   // Small reads avoid pulling half a megabyte for each scattered font or index.
   // PDF.js still combines contiguous chunks and handles servers without byte ranges.
   const rangeChunkSize = compact ? 128 * 1024 : pdfOptions.rangeChunkSize;

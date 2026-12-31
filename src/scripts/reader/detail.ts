@@ -98,6 +98,46 @@ async function renderCrop(
   draw: () => void,
 ) {
   const { canvas } = region;
+  const show = () => {
+    if (signal.aborted) return;
+    if (sheet.detail !== region) {
+      clearDetail(sheet);
+      sheet.detail = region;
+    }
+    draw();
+  };
+  if ('zoom' in sheet.page && sheet.page.zoom) {
+    // Show completed tiles over the fitted page, keeping the blank parts transparent.
+    // Combine simultaneous completions and never repaint a superseded crop.
+    let frame = 0;
+    const progress = () => {
+      if (frame || signal.aborted) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        show();
+      });
+    };
+    try {
+      await sheet.page.zoom(
+        canvas,
+        sheet.width * transform[0],
+        sheet.height * transform[3],
+        transform[4],
+        transform[5],
+        signal,
+        progress,
+      );
+      show();
+      return;
+    } catch {
+      // A missing pack can fall back to PDF. Cancelled pans must not start a PDF download.
+      if (sheet.detail === region && !signal.aborted) sheet.detail = undefined;
+    } finally {
+      if (frame) cancelAnimationFrame(frame);
+      if (signal.aborted && sheet.detail !== region) canvas.width = canvas.height = 0;
+    }
+    if (signal.aborted) return;
+  }
   try {
     const page = 'pdfPage' in sheet.page ? await sheet.page.pdfPage() : sheet.page;
     signal.throwIfAborted();
@@ -105,16 +145,9 @@ async function renderCrop(
       scale: sheet.width / page.getViewport({ scale: 1 }).width,
     });
     await renderTask(page.render({ canvas, viewport, transform }), signal);
+    show();
   } catch {
     // A failed or cancelled refinement must leave the fitted page usable.
     canvas.width = canvas.height = 0;
-    return;
   }
-  if (signal.aborted) {
-    canvas.width = canvas.height = 0;
-    return;
-  }
-  clearDetail(sheet);
-  sheet.detail = region;
-  draw();
 }

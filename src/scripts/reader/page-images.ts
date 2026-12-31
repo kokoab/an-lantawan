@@ -1,8 +1,10 @@
 import type { PDFDocumentLoadingTask, PDFPageProxy } from 'pdfjs-dist';
-import { pageImageKey } from '../../core/page-images';
+import { type PageImageBox, pageImageKey } from '../../core/page-images';
 import type { PageBox } from '../../core/reader';
+import { zoomCache, zoomRenderer } from './zoom-tiles';
 
 export interface ImagePage {
+  zoom?: ReturnType<typeof zoomRenderer>;
   pageNumber: number;
   imageUrl: string;
   getViewport(options: { scale: number }): PageBox;
@@ -10,10 +12,15 @@ export interface ImagePage {
   pdfPage(): Promise<PDFPageProxy>;
 }
 
-/** Fitted pages need only an image. Share one lazy PDF task for zoom and missing images. */
-export function imageDocument(url: string, boxes: PageBox[], open: () => PDFDocumentLoadingTask) {
+/** Fitted pages need only an image. Share one lazy PDF task for missing images or unavailable zoom tiles. */
+export function imageDocument(
+  url: string,
+  boxes: PageImageBox[],
+  open: () => PDFDocumentLoadingTask,
+) {
   let task: PDFDocumentLoadingTask | undefined;
   let closed = false;
+  const cache = zoomCache();
   const document = () => {
     if (closed) throw new Error('Issue closed');
     if (!task) {
@@ -33,6 +40,7 @@ export function imageDocument(url: string, boxes: PageBox[], open: () => PDFDocu
     return {
       pageNumber: index + 1,
       imageUrl: pageImageKey(url, index + 1),
+      zoom: zoomRenderer(url, index + 1, boxes[index], cache),
       getViewport: ({ scale }: { scale: number }) => ({
         width: width * scale,
         height: height * scale,
@@ -56,6 +64,7 @@ export function imageDocument(url: string, boxes: PageBox[], open: () => PDFDocu
     }),
     destroy() {
       closed = true;
+      cache.clear();
       return task?.destroy();
     },
   };
