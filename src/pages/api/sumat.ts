@@ -18,9 +18,9 @@ const STATUS: Record<SubmissionError | 'server', number> = {
   server: 500,
 };
 
-const reply = (
-  body: { ok: true; id?: number } | { ok: false; error: SubmissionError | 'server' },
-) => Response.json(body, { status: body.ok ? 200 : STATUS[body.error] });
+/** Says only whether it worked. The saved message's number stays inside, so nobody can count messages. */
+const reply = (body: { ok: true } | { ok: false; error: SubmissionError | 'server' }) =>
+  Response.json(body, { status: body.ok ? 200 : STATUS[body.error] });
 
 export const POST: APIRoute = async ({ request }) => {
   try {
@@ -48,8 +48,8 @@ export const POST: APIRoute = async ({ request }) => {
       if (!human) return reply({ ok: false, error: 'verification' });
     }
 
-    const id = await saveMessage(db, prompt, checked.value);
-    return reply({ ok: true, id });
+    await saveMessage(db, prompt, checked.value);
+    return reply({ ok: true });
   } catch (err) {
     console.error('Sumat intake failed', err);
     return reply({ ok: false, error: 'server' });

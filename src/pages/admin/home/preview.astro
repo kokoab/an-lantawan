@@ -9,12 +9,12 @@ import { homeForm } from '../../../lib/admin-schemas';
 if (Astro.request.method !== 'POST') return Astro.redirect('/admin/home', 303);
 const parsed = parseForm(homeForm, await readForm(Astro.request));
 if (!parsed.ok) return Astro.redirect('/admin/home', 303);
-const { pin, prompt, sumatBand, banner } = parsed.data;
+const { pin, banner } = parsed.data;
 ---
 
 <Site title="Homepage preview">
   <p class="preview-note" role="status">Preview. Nothing here is saved until you save the homepage.</p>
-  <HomePage preview={{ pinnedId: pin, prompt: prompt ?? '', sumatBand, sportsfestBanner: banner }} />
+  <HomePage preview={{ pinnedId: pin, sportsfestBanner: banner }} />
 </Site>
 
 <style>

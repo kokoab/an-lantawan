@@ -115,7 +115,7 @@ body.admin {
   font-weight: 500;
   line-height: 20px;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--underline-offset);
 }
 .admin-account form {
   margin-top: 12px;
@@ -162,7 +162,7 @@ body.admin {
   font-weight: 600;
   line-height: 16px;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--underline-offset);
 }
 .admin-actions {
   display: flex;
@@ -204,7 +204,7 @@ body.admin {
   border-color: var(--grey-300);
   color: var(--red);
 }
-.btn-danger:hover {
+.btn-danger:is(:hover, :focus-visible) {
   border-color: var(--red);
 }
 .btn-danger-solid {
@@ -225,7 +225,7 @@ body.admin {
   font-weight: 600;
   line-height: 18px;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--underline-offset);
   cursor: pointer;
 }
 .link-button.danger,
@@ -451,7 +451,7 @@ fieldset > legend {
   width: 18px;
   height: 18px;
   margin: 1px 0 0;
-  accent-color: #ffd400;
+  accent-color: var(--yellow);
 }
 
 /* The yellow switch: on is yellow with the knob right, off is grey with the knob left. */
@@ -573,9 +573,9 @@ fieldset {
 .table tbody th {
   font-weight: 600;
 }
-.table a:not(.btn):hover {
+.table a:not(.btn):is(:hover, :focus-visible) {
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--underline-offset);
 }
 .table .num {
   text-align: right;
@@ -589,7 +589,7 @@ fieldset {
   font-size: 14px;
   font-weight: 600;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-underline-offset: var(--underline-offset);
 }
 .story-cell {
   display: flex;
@@ -783,8 +783,9 @@ fieldset {
     font-weight: 500;
     line-height: 20px;
     letter-spacing: -0.01em;
+    transition: background-color var(--t-hover) var(--settle);
   }
-  .admin-side nav a:hover {
+  .admin-side nav a:is(:hover, :focus-visible) {
     background: var(--grey-100);
   }
   .admin-side nav a[aria-current="page"] {

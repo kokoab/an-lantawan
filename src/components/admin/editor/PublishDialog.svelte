@@ -116,7 +116,7 @@ const lead = $derived(
   }
   .warning .mark {
     border-color: var(--ink);
-    background: #ffd400;
+    background: var(--sunrise-hover);
   }
   .problem .text,
   .warning .text {

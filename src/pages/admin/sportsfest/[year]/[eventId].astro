@@ -4,13 +4,12 @@ import AdminMatch from '../../../../components/admin/AdminMatch.astro';
 import Field from '../../../../components/admin/Field.astro';
 import TribuMark from '../../../../components/sportsfest/TribuMark.astro';
 import { parseForm, toDateTimeInput } from '../../../../core/forms';
-import { clearResult, recordResult } from '../../../../core/sportsfest/bracket';
+import { archiveForYear } from '../../../../core/sportsfest/archive';
 import {
   categoryLabel,
   formatScore,
   groupCategories,
   pointsRuleText,
-  roundName,
 } from '../../../../core/sportsfest/display';
 import {
   elimsAndPlayoffMedals,
@@ -30,20 +29,13 @@ import {
   readMedalCounts,
   standingsFinishes,
 } from '../../../../core/sportsfest/medals';
-import { standings } from '../../../../core/sportsfest/standings';
 import { db } from '../../../../db/client';
 import {
   addCategory,
-  addGroupMatch,
-  applyBracket,
-  bracketKey,
-  createBracket,
-  createRoundRobin,
+  createCompetition,
   deleteCategory,
   deleteCompetition,
   deleteEvent,
-  deleteMatch,
-  deleteRound,
   eventHasResults,
   firstRound,
   getCompetition,
@@ -52,7 +44,6 @@ import {
   knockoutStarted,
   listAllTribus,
   listFinishes,
-  recordGroupResult,
   renameCategory,
   saveFinishes,
   saveMedalCounts,
@@ -61,12 +52,11 @@ import {
   swapSlots,
   toBracket,
   updateEvent,
-  updateMatchDetails,
   updateStageRule,
 } from '../../../../db/queries/admin/sportsfest';
 import Admin from '../../../../layouts/Admin.astro';
 import { doneRedirect, editorOf, idParam, one, readForm, record } from '../../../../lib/admin';
-import { categoryForm, eventForm, matchForm, pointsForm } from '../../../../lib/admin-schemas';
+import { categoryForm, eventForm, pointsForm } from '../../../../lib/admin-schemas';
 import {
   addMatchForm,
   buildStageViews,
@@ -229,30 +219,23 @@ if (Astro.request.method === 'POST') {
       entrants.length,
     );
     const made = plan.ok ? planMatches(plan.value, entrants) : plan;
-    const existing = await getCompetition(db, category.id);
-    if (existing.stages.length) problem = 'This category already has matches. Reload the page.';
-    else if (!plan.ok || !made.ok) problem = made.ok ? 'Check the format.' : made.error;
+    if (!plan.ok || !made.ok) problem = made.ok ? 'Check the format.' : made.error;
     else {
       const { elims, playoffs } = plan.value;
-      if (elims > 0) {
-        const rule = parseForm(pointsForm, form);
-        await createRoundRobin(
-          db,
-          category.id,
-          entrants,
-          made.value.rounds,
-          rule.ok ? rule.data : { win: 3, draw: 1, loss: 0 },
-          playoffs !== 'none' ? 'Elims' : elims === 2 ? 'Double round robin' : 'Round robin',
-        );
+      const rule = parseForm(pointsForm, form);
+      const created = await createCompetition(
+        db,
+        category.id,
+        entrants,
+        made.value,
+        rule.ok ? rule.data : { win: 3, draw: 1, loss: 0 },
+        playoffs !== 'none' ? 'Elims' : elims === 2 ? 'Double round robin' : 'Round robin',
+      );
+      if (created) {
+        await log(`Set up the matches of ${event.name}, ${categoryLabel(category)}`);
+        return doneRedirect(Astro, here, 'generated');
       }
-      if (made.value.bracket.length) {
-        await createBracket(db, category.id, made.value.bracket, {
-          firstSort: elims > 0 ? 1 : 0,
-          playoffs: elims > 0,
-        });
-      }
-      await log(`Set up the matches of ${event.name}, ${categoryLabel(category)}`);
-      return doneRedirect(Astro, here, 'generated');
+      problem = 'This category already has matches. Reload the page.';
     }
   } else if (category && intent === 'send-to-playoffs') {
     const comp = await getCompetition(db, category.id);
@@ -375,9 +358,12 @@ const medalLabel = (p: number) => ['', 'Gold', 'Silver', 'Bronze'][p] ?? '';
 
 <Admin title={event.name} section="sportsfest" back={{ label: sf.name, href: `/admin/sportsfest/${sf.year}` }}>
   <Fragment slot="actions">
-    <a class="btn btn-secondary" href={eventUrl(sf.year, event.slug, category?.id)} target="_blank" rel="noopener">View on site</a>
+    {archiveForYear(sf.year)
+      ? <a class="btn btn-secondary" href="/admin/sportsfest/archive">Edit public archive</a>
+      : <a class="btn btn-secondary" href={eventUrl(sf.year, event.slug, category?.id)} target="_blank" rel="noopener">View on site</a>}
     <button class="btn btn-danger" type="button" data-open-dialog="delete-event">Delete event</button>
   </Fragment>
+  {archiveForYear(sf.year) && <p class="panel-note">These tournament records stay separate from the public 2026 archive.</p>}
   <dialog class="dialog" id="delete-event" aria-labelledby="delete-title" slot="dialogs">
     <form method="post">
       <input type="hidden" name="intent" value="delete-event" />

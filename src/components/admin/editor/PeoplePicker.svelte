@@ -6,7 +6,12 @@
  */
 
 import CloseIcon from '../../../assets/icons/admin/close.svg?raw';
-import { addNames, appendName, settleText, suggest } from '../../../core/people-search';
+import {
+  type CreditPerson,
+  creditSuggestions,
+  resolveCreditText,
+  type StaffChoice,
+} from '../../../core/people-search';
 
 let {
   id,
@@ -16,15 +21,15 @@ let {
   /** The id the field's label points at. */
   id: string;
   /** Everyone on Staff. */
-  people: string[];
+  people: StaffChoice[];
   /** The chosen names, in order. */
-  value: string[];
+  value: CreditPerson[];
 } = $props();
 
 interface Option {
   label: string;
   /** One person to add. */
-  name?: string;
+  person?: CreditPerson;
   /** A typed list to add. */
   list?: string;
   /** Typed in full and not on Staff yet. */
@@ -41,17 +46,24 @@ let input: HTMLInputElement;
 const NOT_ADDED = 'Not added yet. Press Enter to add it.';
 
 const asList = $derived(query.includes(','));
-const found = $derived(suggest(asList ? '' : query, people, value));
+const found = $derived(creditSuggestions(asList ? '' : query, people, value));
+function label(person: CreditPerson) {
+  const matches = people.filter((p) => p.name.toLowerCase() === person.name.toLowerCase());
+  const slug = matches.find((p) => p.id === person.id)?.slug;
+  return matches.length > 1 && slug ? `${person.name} (${slug})` : person.name;
+}
+
 const options = $derived.by<Option[]>(() => {
   if (asList) {
-    const count = addNames(value, query, people).length - value.length;
+    const result = resolveCreditText(query, people, value, true);
+    const count = result ? result.length - value.length : 0;
     return count ? [{ label: `Add ${count} ${count === 1 ? 'name' : 'names'}`, list: query }] : [];
   }
-  const list: Option[] = found.people.map((name) => ({ label: name, name }));
+  const list: Option[] = found.matches.map((person) => ({ label: label(person), person }));
   if (found.newName) {
     list.push({
       label: `Add “${found.newName}” as a new person`,
-      name: found.newName,
+      person: { id: null, name: found.newName },
       isNew: true,
     });
   }
@@ -61,28 +73,38 @@ const expanded = $derived(open && options.length > 0);
 const pending = $derived(!focused && query.trim() !== '');
 const current = $derived(options.length && active >= 0 ? Math.min(active, options.length - 1) : -1);
 
-function choose(option: Option) {
-  const before = value.length;
-  value =
-    option.list !== undefined
-      ? addNames(value, option.list, people)
-      : appendName(value, option.name ?? '');
-  const names = value.slice(before);
-  said = names.length ? `Added ${names.join(', ')}` : '';
+function commit(next: CreditPerson[]) {
+  const added = next.slice(value.length);
+  if (added.length) value = next;
+  said = added.length ? `Added ${added.map(label).join(', ')}` : '';
   query = '';
   open = false;
   active = 0;
 }
 
-/** Adds what is left in the box, as Enter would. The story editor calls this for a deliberate save, never for autosave. */
+function choose(option: Option) {
+  if (option.person) commit([...value, { id: option.person.id, name: option.person.name }]);
+  else flush();
+}
+
+/** Deliberate saves add unfinished names only when the selection is unambiguous. */
 export function flush() {
-  if (!query) return;
-  value = addNames(value, query, people);
-  query = '';
+  if (!query) return true;
+  const next = resolveCreditText(query, people, value, true);
+  if (!next) {
+    input.focus();
+    return false;
+  }
+  commit(next);
+  return true;
+}
+
+export function hasPending() {
+  return query.trim() !== '';
 }
 
 function remove(index: number) {
-  said = `Removed ${value[index]}`;
+  said = `Removed ${label(value[index])}`;
   value = value.filter((_, i) => i !== index);
   input.focus();
 }
@@ -117,14 +139,16 @@ function onkeydown(event: KeyboardEvent) {
 }
 
 function oninput(event: Event & { currentTarget: HTMLInputElement }) {
-  active = event.currentTarget.value.trim() ? 0 : -1;
+  const typed = event.currentTarget.value;
+  const choices = creditSuggestions(typed, people, value).matches;
+  active = typed.trim() && choices.filter((p) => p.name === choices[0]?.name).length <= 1 ? 0 : -1;
   open = true;
 }
 
 function onfocus() {
   focused = true;
   if (query.trim()) {
-    active = 0;
+    active = -1;
     open = true;
   }
 }
@@ -133,11 +157,9 @@ function onblur() {
   open = false;
   if (document.activeElement === input) return;
   focused = false;
-  const settled = settleText(value, query, people);
-  const names = settled.chosen.slice(value.length);
-  value = settled.chosen;
-  query = settled.left;
-  said = settled.left ? NOT_ADDED : names.length ? `Added ${names.join(', ')}` : '';
+  const next = resolveCreditText(query, people, value, false);
+  if (next) commit(next);
+  else said = NOT_ADDED;
 }
 
 function onclick() {
@@ -149,7 +171,8 @@ function onclick() {
 <div class="picker">
   <div class="anchor">
     <div class="box">
-      {#each value as name, i}
+      {#each value as person, i}
+        {@const name = label(person)}
         <span class="chip">
           <span class="chip-name">{name}</span>
           <button class="chip-x" type="button" aria-label={`Remove ${name}`} onclick={() => remove(i)}>{@html CloseIcon}</button>

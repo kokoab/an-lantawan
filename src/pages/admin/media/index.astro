@@ -1,6 +1,8 @@
 ---
 import Field from '../../../components/admin/Field.astro';
+import Pager from '../../../components/admin/Pager.astro';
 import { optionalText } from '../../../core/forms';
+import { acceptsFileForm } from '../../../core/media';
 import { parsePage } from '../../../core/paging';
 import { db } from '../../../db/client';
 import { listMedia } from '../../../db/queries/admin/media';
@@ -14,6 +16,10 @@ const editor = editorOf(Astro);
 let uploadError: string | null = null;
 
 if (Astro.request.method === 'POST') {
+  if (!acceptsFileForm(Astro.request))
+    return new Response('Use the Print issues uploader for large PDFs. Keep photos under 10 MB.', {
+      status: 413,
+    });
   const form = await Astro.request.formData().catch(() => null);
   const file = form?.get('file');
   if (!(file instanceof File) || file.size === 0) uploadError = 'Choose a file to upload.';
@@ -56,7 +62,8 @@ const href = (p: number) => {
       <div class="field">
         <label for="upload-file">Photo or PDF</label>
         <input id="upload-file" type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" required />
-        <p class="hint">Photos up to 10 MB (JPG, PNG, WebP or GIF). PDFs up to 50 MB.</p>
+        <p class="hint">Photos up to 10 MB (JPG, PNG, WebP or GIF). PDFs up to 80 MB.</p>
+        <p class="hint" role="status" data-upload-message hidden></p>
       </div>
       <Field
         name="alt"
@@ -117,18 +124,12 @@ const href = (p: number) => {
       </ul>
     )
   }
-  {
-    pages > 1 && (
-      <nav class="pager" aria-label="Pages">
-        {page > 1 ? <a class="btn btn-secondary" href={href(page - 1)}>Previous</a> : <span />}
-        <span class="muted small">
-          Page {page} of {pages}
-        </span>
-        {page < pages ? <a class="btn btn-secondary" href={href(page + 1)}>Next</a> : <span />}
-      </nav>
-    )
-  }
+  <Pager newer={page > 1 ? href(page - 1) : null} older={page < pages ? href(page + 1) : null} label={`Page ${page} of ${pages}`} />
 </Admin>
+
+<script>
+  import '../../../scripts/admin-media-pdf';
+</script>
 
 <style>
   .grid {
@@ -148,7 +149,7 @@ const href = (p: number) => {
     border: 1px solid var(--grey-300);
     background: var(--white);
   }
-  .grid a:hover {
+  .grid a:is(:hover, :focus-visible) {
     border-color: var(--ink);
   }
   .grid img,

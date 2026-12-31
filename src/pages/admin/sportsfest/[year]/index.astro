@@ -2,6 +2,7 @@
 import Field from '../../../../components/admin/Field.astro';
 import TribuMark from '../../../../components/sportsfest/TribuMark.astro';
 import { parseForm } from '../../../../core/forms';
+import { archiveForYear } from '../../../../core/sportsfest/archive';
 import { db } from '../../../../db/client';
 import {
   getSportsfestRow,
@@ -12,7 +13,7 @@ import {
   yearTaken,
 } from '../../../../db/queries/admin/sportsfest';
 import Admin from '../../../../layouts/Admin.astro';
-import { doneRedirect, editorOf, one, readForm, record } from '../../../../lib/admin';
+import { doneRedirect, editorOf, readForm, record } from '../../../../lib/admin';
 import { sportsfestForm } from '../../../../lib/admin-schemas';
 import { formatStamp } from '../../../../lib/format';
 
@@ -38,7 +39,10 @@ if (Astro.request.method === 'POST') {
         ...locked,
       ]),
     ];
-    if (await yearTaken(db, input.year, sf.id))
+    if (
+      (archiveForYear(input.year) && sf.year !== input.year) ||
+      (await yearTaken(db, input.year, sf.id))
+    )
       errors.year = 'There is already a Sportsfest that year.';
     else if (input.startsOn && input.endsOn && input.endsOn < input.startsOn)
       errors.endsOn = 'End it on or after the first day.';
@@ -72,6 +76,7 @@ const STATE_LABEL: Record<string, string> = {
 
 <Admin title={sf.name} section="sportsfest" back={{ label: 'Sportsfests', href: '/admin/sportsfest' }}>
   <a slot="actions" class="btn btn-secondary" href={`/sportsfest/${sf.year}`} target="_blank" rel="noopener">View on site</a>
+  {archiveForYear(sf.year) && <p class="panel-note">These tournament records are separate from the public archive. <a class="btn btn-secondary btn-small" href="/admin/sportsfest/archive">Edit archive</a></p>}
   <div class="columns main-side">
     <div>
       <section class="panel">

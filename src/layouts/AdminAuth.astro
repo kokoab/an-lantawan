@@ -74,7 +74,7 @@ const { title, wide = false } = Astro.props;
     font-size: 14px;
     font-weight: 600;
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
   .auth-card :global(.error) {
     color: var(--red);

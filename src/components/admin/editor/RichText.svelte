@@ -136,7 +136,7 @@ $effect(() => {
   }
   .rt-frame :global(.rt a) {
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
   .rt-frame :global(.rt h2),
   .rt-frame :global(.rt h3) {
@@ -144,12 +144,15 @@ $effect(() => {
     font-size: 20px;
   }
   .rt-frame.empty {
-    position: relative;
+    display: grid;
+  }
+  .rt-frame.empty :global(.rt),
+  .rt-frame.empty::before {
+    grid-area: 1 / 1;
+    min-width: 0;
   }
   .rt-frame.empty::before {
     content: attr(data-placeholder);
-    position: absolute;
-    inset: 0;
     color: var(--grey-600);
     pointer-events: none;
   }

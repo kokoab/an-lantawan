@@ -1,6 +1,7 @@
 ---
 import PinIcon from '../../../assets/icons/admin/pin.svg';
 import PlusIcon from '../../../assets/icons/admin/plus.svg';
+import Pager from '../../../components/admin/Pager.astro';
 import { parsePage } from '../../../core/paging';
 import { formatWhen } from '../../../core/when';
 import { db } from '../../../db/client';
@@ -117,15 +118,7 @@ const href = (change: { status?: string | null; page?: number }) => {
     )
   }
 
-  {
-    list.pages > 1 && (
-      <nav class="pager" aria-label="Pages">
-        <a class="btn btn-secondary" href={page > 1 ? href({ page: page - 1 }) : undefined} aria-disabled={page <= 1 ? 'true' : undefined}>Previous</a>
-        <span>Page {page} of {list.pages}</span>
-        <a class="btn btn-secondary" href={page < list.pages ? href({ page: page + 1 }) : undefined} aria-disabled={page >= list.pages ? 'true' : undefined}>Next</a>
-      </nav>
-    )
-  }
+  <Pager newer={page > 1 ? href({ page: page - 1 }) : null} older={page < list.pages ? href({ page: page + 1 }) : null} label={`Page ${page} of ${list.pages}`} />
 </Admin>
 
 <style>

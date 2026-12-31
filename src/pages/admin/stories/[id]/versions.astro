@@ -4,6 +4,7 @@ import RefreshIcon from '../../../../assets/icons/admin/refresh.svg';
 import { blockTexts, type DiffPart, wordDiff } from '../../../../core/content/diff';
 import type { Doc } from '../../../../core/content/doc';
 import { initials } from '../../../../core/people';
+import { isLive } from '../../../../core/stories';
 import { formatClock, formatWhen } from '../../../../core/when';
 import { db } from '../../../../db/client';
 import {
@@ -22,26 +23,32 @@ if (!story) return Astro.rewrite('/404');
 const here = `/admin/stories/${story.id}`;
 const now = new Date();
 
+let conflict = false;
 if (Astro.request.method === 'POST') {
   const form = await readForm(Astro.request);
   const version = await getVersion(db, story.id, Number(one(form, 'versionId')));
   if (version) {
     const when = formatWhen(version.savedAt, now);
-    await restoreVersion(
+    const restored = await restoreVersion(
       db,
       story.id,
       version,
       editor.id,
       editor.person?.id ?? null,
       `Restored the ${when} version`,
+      Number(one(form, 'revision')),
     );
-    await record(editor, {
-      action: 'update',
-      entityType: 'story',
-      entityId: story.id,
-      summary: `Restored the ${when} version of “${version.title}”`,
-    });
-    return doneRedirect(Astro, here, 'restored');
+    if (restored) {
+      await record(editor, {
+        action: 'update',
+        entityType: 'story',
+        entityId: story.id,
+        summary: `Restored the ${when} version of “${version.title}”`,
+      });
+      return doneRedirect(Astro, here, 'restored');
+    }
+    conflict = true;
+    Astro.response.status = 409;
   }
 }
 
@@ -81,9 +88,10 @@ const STATUS = {
   title="Edit story"
   section="stories"
   back={{ label: 'All stories', href: '/admin/stories' }}
-  subtitle={`${STATUS[story.status]}, saved ${formatWhen(story.updatedAt, now)}`}
+  subtitle={`${STATUS[isLive(story, now) ? 'published' : story.status]}, saved ${formatWhen(story.updatedAt, now)}`}
 >
   <a slot="actions" class="btn btn-secondary" href={here}><EditIcon /> Back to editing</a>
+  {conflict && <p role="alert" class="admin-error-summary">The story changed. Review the current version before restoring.</p>}
   <div class="columns main-side">
     <section class="panel">
       {
@@ -109,6 +117,7 @@ const STATUS = {
             )}
             <div class="form-actions">
               <form method="post">
+                <input type="hidden" name="revision" value={story.revision} />
                 <input type="hidden" name="versionId" value={compare.id} />
                 <button class="btn btn-secondary" type="submit" data-confirm="Put this version’s headline, summary and text back? The current text is kept as a version too.">
                   <RefreshIcon /> Restore the {label} version

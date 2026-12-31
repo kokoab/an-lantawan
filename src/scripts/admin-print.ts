@@ -2,8 +2,11 @@
  * Print issues: a PDF uploads as soon as it's picked, with progress, while the rest of the
  * form is filled in. The form waits for it, then sends only the uploaded file's ID.
  */
+import { MAX_BYTES } from '../core/media';
+
 const MB = 1024 * 1024;
-const MAX = 50 * MB;
+
+const MAX = MAX_BYTES.pdf;
 const size = (bytes: number) =>
   bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${Math.round(bytes / MB)} MB`;
 const timeLeft = (seconds: number) => {
@@ -11,6 +14,19 @@ const timeLeft = (seconds: number) => {
   if (seconds < 90) return `About ${Math.round(seconds / 5) * 5} seconds left.`;
   return `About ${Math.round(seconds / 60)} minutes left.`;
 };
+
+/** Leaving the page stops unfinished previews, so saving the form waits for them this long. */
+const PREVIEW_WAIT = 10_000;
+
+/** Previews are a bonus: the PDF is already saved, so a failure only means the reader has none. */
+async function saveTurnSheet(id: number, sheet: Promise<Blob | null>, signal: AbortSignal) {
+  try {
+    const body = await sheet;
+    if (body) await fetch(`/api/admin/pdf-preview?id=${id}`, { method: 'POST', body, signal });
+  } catch {
+    // Stopped, or the pages couldn't be drawn or sent.
+  }
+}
 
 for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) {
   const q = <T extends Element>(s: string) => root.querySelector<T>(s);
@@ -49,10 +65,17 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) 
     status: status.textContent ?? '',
   };
   let xhr: XMLHttpRequest | null = null;
+  // The last uploaded PDF's previews, which may still be drawing when it's replaced.
+  let savedPreviews: AbortController | null = null;
+  let savingPreviews: Promise<void> | null = null;
 
-  const busy = (on: boolean) => {
+  const lock = (on: boolean) => {
+    file.disabled = on;
     for (const b of submits) b.disabled = on;
     if (waiting) waiting.hidden = !on;
+  };
+  const busy = (on: boolean) => {
+    lock(on);
     progress.hidden = !on;
     cancel.hidden = !on;
     replace.hidden = on;
@@ -70,13 +93,13 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) 
     status.textContent = before.status;
   };
 
-  file.addEventListener('change', () => {
+  file.addEventListener('change', async () => {
     const picked = file.files?.[0];
     if (!picked) return;
     error.hidden = true;
     if (picked.size > MAX) {
       file.value = '';
-      showError('That PDF is bigger than 50 MB. Save a smaller copy and try again.');
+      showError('That PDF is bigger than 80 MB. Save a smaller copy and try again.');
       return;
     }
     drop.hidden = true;
@@ -86,12 +109,31 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) 
     progress.value = 0;
     busy(true);
 
-    const data = new FormData();
-    data.append('file', picked);
-    data.append('kind', 'pdf');
+    let pageCount: number;
+    cancel.hidden = true;
+    status.textContent = 'Checking the pages…';
+    try {
+      const { inspectPdf } = await import('./reader/pdf');
+      pageCount = await inspectPdf(picked);
+    } catch {
+      restore();
+      showError('Choose an unlocked PDF with up to 2,000 pages that opens in a browser.');
+      return;
+    }
+    cancel.hidden = false;
+    const previews = new AbortController();
+    const sheet = import('./print-previews').then((m) =>
+      m.createTurnSheet(picked, previews.signal),
+    );
+    // It can fail long before the upload ends, when saveTurnSheet starts listening.
+    sheet.catch(() => {});
+    const stop = () => {
+      previews.abort();
+      restore();
+    };
     const started = Date.now();
     xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/admin/media');
+    xhr.open('POST', `/api/admin/pdf?name=${encodeURIComponent(picked.name)}`);
     xhr.responseType = 'json';
     xhr.upload.addEventListener('progress', (e) => {
       if (!e.lengthComputable) return;
@@ -103,31 +145,68 @@ for (const root of document.querySelectorAll<HTMLElement>('[data-pdf-upload]')) 
       const res = xhr?.response as {
         ok?: boolean;
         error?: string;
-        item?: { id: number; bytes: number; pages: number | null };
+        item?: { id: number; bytes: number; key: string };
       } | null;
       if (xhr?.status === 200 && res?.ok && res.item) {
+        const url = `/media/${res.item.key}`;
+        const pages = form.querySelector<HTMLInputElement>('input[name="pages"]');
+        if (pages) pages.value = String(pageCount);
         id.value = String(res.item.id);
-        // The file is uploaded; don't send it again with the form.
         file.value = '';
         busy(false);
-        status.textContent = `${size(res.item.bytes)}. Uploaded.`;
+        status.textContent = `${pageCount} pages / ${(res.item.bytes / MB).toFixed(1)} MiB. Uploaded.`;
         before = { hasFile: true, name: picked.name, status: status.textContent };
-        const pages = form.querySelector<HTMLInputElement>('input[name="pages"]');
-        if (pages && pages.value === '' && res.item.pages) pages.value = String(res.item.pages);
+        root.dispatchEvent(new CustomEvent('pdfchange', { bubbles: true, detail: url }));
+        savedPreviews?.abort();
+        savedPreviews = previews;
+        const saving = saveTurnSheet(res.item.id, sheet, previews.signal).then(() => {
+          if (savingPreviews === saving) savingPreviews = null;
+        });
+        savingPreviews = saving;
       } else {
-        restore();
+        stop();
         showError(res?.error ?? 'The upload didn’t finish. Check the connection and try again.');
       }
     });
     xhr.addEventListener('error', () => {
-      restore();
+      stop();
       showError('The upload didn’t finish. Check the connection and try again.');
     });
-    xhr.addEventListener('abort', restore);
-    xhr.send(data);
+    xhr.addEventListener('abort', stop);
+    xhr.send(picked);
   });
 
   cancel.addEventListener('click', () => xhr?.abort());
+
+  const holdForPreviews = async (event: SubmitEvent) => {
+    if (!savingPreviews) return;
+    event.preventDefault();
+    // Nothing is being saved yet, so the unsaved-changes warning must stay on.
+    event.stopImmediatePropagation();
+    let closed = false;
+    const close = () => {
+      closed = true;
+    };
+    const dialog = form.closest('dialog');
+    dialog?.addEventListener('close', close, { once: true });
+    lock(true);
+    status.textContent = 'Finishing the page previews. This takes up to 10 seconds.';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, PREVIEW_WAIT);
+    });
+    await Promise.race([savingPreviews, limit]);
+    clearTimeout(timer);
+    dialog?.removeEventListener('close', close);
+    status.textContent = before.status;
+    lock(false);
+    if (closed) return;
+    savedPreviews?.abort();
+    savingPreviews = null;
+    form.requestSubmit(event.submitter);
+  };
+  // Capture runs this before the page's other submit listeners.
+  form.addEventListener('submit', holdForPreviews, { capture: true });
 }
 
 // Cover pickers show the chosen file's name.

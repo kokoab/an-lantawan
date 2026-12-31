@@ -1,0 +1,21 @@
+---
+/** Newer and older links under a list. A side with no link stays empty, so the label stays centred. */
+interface Props {
+  newer?: string | null;
+  older?: string | null;
+  /** The middle text, such as “Page 2 of 5”. */
+  label?: string;
+}
+
+const { newer, older, label } = Astro.props;
+---
+
+{
+  (newer || older) && (
+    <nav class="pager" aria-label="Pages">
+      {newer ? <a class="btn btn-secondary" href={newer}>Newer</a> : <span />}
+      {label ? <span class="small">{label}</span> : <span />}
+      {older ? <a class="btn btn-secondary" href={older}>Older</a> : <span />}
+    </nav>
+  )
+}

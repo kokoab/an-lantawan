@@ -50,7 +50,7 @@ const id = `f-${name}`;
     accept={pdf ? 'application/pdf' : 'image/jpeg,image/png,image/webp,image/gif'}
     aria-invalid={error ? 'true' : undefined}
   />
-  <p class="hint">{hint ?? (current ? 'Choose a file to replace it.' : pdf ? 'A PDF up to 50 MB.' : 'A photo up to 10 MB.')}</p>
+  <p class="hint">{hint ?? (current ? 'Choose a file to replace it.' : pdf ? 'A PDF up to 10 MB.' : 'A photo up to 10 MB.')}</p>
   {error && <p class="field-error">{error}</p>}
 </div>
 

@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { optionalText } from '../../../core/forms';
+import { acceptsFileForm } from '../../../core/media';
 import { parsePage } from '../../../core/paging';
 import { db } from '../../../db/client';
 import { listMedia } from '../../../db/queries/admin/media';
@@ -29,6 +30,14 @@ export const GET: APIRoute = async ({ url }) => {
 /** Uploads one photo from the story editor, or a print issue's PDF while its form is filled in. */
 export const POST: APIRoute = async (context) => {
   const editor = editorOf(context);
+  if (!acceptsFileForm(context.request))
+    return Response.json(
+      {
+        ok: false,
+        error: 'Use the Print issues uploader for large PDFs. Keep photos under 10 MB.',
+      },
+      { status: 413 },
+    );
   const form = await context.request.formData().catch(() => null);
   const file = form?.get('file');
   const want = form?.get('kind') === 'pdf' ? 'pdf' : 'image';

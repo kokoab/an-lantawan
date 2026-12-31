@@ -11,5 +11,5 @@ export const POST: APIRoute = async (context) => {
   const input = await readJson(context.request, storyPayload);
   if (!input.ok) return input.response;
   const saved = await saveStoryPayload(db, input.data, editor, null);
-  return saved.ok ? reply(saved) : reply(saved, 422);
+  return saved.ok ? reply(saved) : reply(saved, saved.conflict ? 409 : 422);
 };

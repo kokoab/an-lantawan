@@ -1,0 +1,198 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  sheets: [] as {
+    signal: AbortSignal;
+    finish: (b: Blob | null) => void;
+    fail: (e: Error) => void;
+  }[],
+}));
+vi.mock('./reader/pdf', () => ({ inspectPdf: async () => 4 }));
+vi.mock('./print-previews', () => ({
+  createTurnSheet: (_: File, signal: AbortSignal) =>
+    new Promise<Blob | null>((finish, fail) => state.sheets.push({ signal, finish, fail })),
+}));
+
+/** Just the parts of an element the uploader touches. */
+class Element extends EventTarget {
+  hidden = false;
+  disabled = false;
+  value: string | number = '';
+  textContent = '';
+  files: File[] = [];
+}
+class Upload extends EventTarget {
+  static last: Upload;
+  upload = new EventTarget();
+  status = 200;
+  response: unknown;
+  constructor() {
+    super();
+    Upload.last = this;
+  }
+  open() {}
+  send() {}
+  abort() {
+    this.dispatchEvent(new Event('abort'));
+  }
+  finish(id: number) {
+    this.response = { ok: true, item: { id, bytes: 1, key: 'uploads/issue.pdf' } };
+    this.dispatchEvent(new Event('load'));
+  }
+}
+
+const sent = vi.fn(async (_url: string, _init: RequestInit) => new Response());
+let parts: Record<string, Element>;
+let submit: Element;
+let form: EventTarget;
+let dialog: EventTarget;
+const requestSubmit = vi.fn();
+
+afterEach(() => vi.useRealTimers());
+beforeEach(async () => {
+  vi.resetModules();
+  sent.mockClear();
+  requestSubmit.mockClear();
+  state.sheets.length = 0;
+  parts = {};
+  submit = new Element();
+  dialog = new EventTarget();
+  form = Object.assign(new EventTarget(), {
+    querySelectorAll: () => [submit],
+    querySelector: () => null,
+    closest: () => dialog,
+    requestSubmit,
+  });
+  const root = Object.assign(new EventTarget(), {
+    querySelector(selector: string) {
+      parts[selector] ??= new Element();
+      return parts[selector];
+    },
+    closest: () => form,
+  });
+  vi.stubGlobal('document', {
+    querySelectorAll: (selector: string) => (selector === '[data-pdf-upload]' ? [root] : []),
+    getElementById: () => null,
+  });
+  vi.stubGlobal('HTMLDialogElement', class {});
+  vi.stubGlobal('XMLHttpRequest', Upload);
+  vi.stubGlobal('fetch', sent);
+  await import('./admin-print');
+});
+
+async function pick() {
+  const before = Upload.last;
+  parts['[data-pdf-file]'].files = [new File(['%PDF'], 'issue.pdf')];
+  parts['[data-pdf-file]'].dispatchEvent(new Event('change'));
+  await vi.waitFor(() => expect(Upload.last).not.toBe(before));
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+it('frees the form as soon as the PDF is saved, then sends the previews', async () => {
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(1));
+  expect(submit.disabled).toBe(true);
+  Upload.last.finish(7);
+  expect(submit.disabled).toBe(false);
+  expect(parts['[data-pdf-id]'].value).toBe('7');
+  expect(sent).not.toHaveBeenCalled();
+
+  const sheet = new Blob(['jpeg']);
+  state.sheets[0].finish(sheet);
+  await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce());
+  expect(sent.mock.calls[0][0]).toBe('/api/admin/pdf-preview?id=7');
+  expect(sent.mock.calls[0][1]).toMatchObject({ method: 'POST', body: sheet });
+});
+
+it('keeps the upload when the previews fail or the issue is too long for them', async () => {
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(1));
+  state.sheets[0].fail(new Error('Out of memory'));
+  await settle();
+  Upload.last.finish(7);
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(2));
+  state.sheets[1].finish(null);
+  Upload.last.finish(8);
+  await settle();
+  expect(parts['[data-pdf-id]'].value).toBe('8');
+  expect(submit.disabled).toBe(false);
+  expect(sent).not.toHaveBeenCalled();
+});
+
+it('stops only the cancelled file’s previews, and the old ones once a new PDF is saved', async () => {
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(1));
+  Upload.last.finish(7);
+
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(2));
+  parts['[data-pdf-cancel]'].dispatchEvent(new Event('click'));
+  expect(state.sheets.map(({ signal }) => signal.aborted)).toEqual([false, true]);
+  expect(parts['[data-pdf-id]'].value).toBe('7');
+
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(3));
+  Upload.last.finish(9);
+  expect(state.sheets.map(({ signal }) => signal.aborted)).toEqual([true, true, false]);
+});
+
+/** Presses the submit button; true when the page is left to submit the form as usual. */
+function press() {
+  const event = Object.assign(new Event('submit', { cancelable: true }), { submitter: submit });
+  const others = vi.fn();
+  form.addEventListener('submit', others, { once: true });
+  const usual = form.dispatchEvent(event);
+  form.removeEventListener('submit', others);
+  expect(others).toHaveBeenCalledTimes(usual ? 1 : 0);
+  return usual;
+}
+async function saveWithPendingPreviews() {
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(1));
+  Upload.last.finish(7);
+}
+
+it('holds a save until the previews are sent, then submits once with the same button', async () => {
+  await saveWithPendingPreviews();
+  const ready = parts['[data-pdf-status]'].textContent;
+  expect(press()).toBe(false);
+  expect(submit.disabled).toBe(true);
+  expect(parts['[data-pdf-status]'].textContent).toMatch(/up to 10 seconds/);
+  expect(requestSubmit).not.toHaveBeenCalled();
+
+  state.sheets[0].finish(new Blob(['jpeg']));
+  await vi.waitFor(() => expect(requestSubmit).toHaveBeenCalledExactlyOnceWith(submit));
+  expect(sent).toHaveBeenCalledOnce();
+  expect(submit.disabled).toBe(false);
+  expect(parts['[data-pdf-status]'].textContent).toBe(ready);
+  expect(press()).toBe(true);
+});
+
+it('saves anyway when the previews fail or take over 10 seconds', async () => {
+  await saveWithPendingPreviews();
+  press();
+  state.sheets[0].fail(new Error('Out of memory'));
+  await vi.waitFor(() => expect(requestSubmit).toHaveBeenCalledOnce());
+
+  await pick();
+  await vi.waitFor(() => expect(state.sheets).toHaveLength(2));
+  Upload.last.finish(8);
+  vi.useFakeTimers();
+  press();
+  await vi.advanceTimersByTimeAsync(9_900);
+  expect(requestSubmit).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(requestSubmit).toHaveBeenCalledTimes(2);
+  expect(state.sheets[1].signal.aborted).toBe(true);
+  expect(press()).toBe(true);
+});
+
+it('doesn’t save if the dialog is closed during the wait', async () => {
+  await saveWithPendingPreviews();
+  press();
+  dialog.dispatchEvent(new Event('close'));
+  state.sheets[0].finish(new Blob(['jpeg']));
+  await vi.waitFor(() => expect(submit.disabled).toBe(false));
+  expect(requestSubmit).not.toHaveBeenCalled();
+});

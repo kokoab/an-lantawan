@@ -82,6 +82,18 @@ const BLANK_ROWS = 2;
     {
       keys.map((k) => {
         const def = asDef(k);
+        if (def.type === 'checkbox') {
+          return (
+            <label class="switch">
+              <input type="checkbox" name={k} checked={values[k] === true} />
+              <span class="switch-text">
+                <strong>{def.label}</strong>
+                {def.help && <span>{def.help}</span>}
+                {errors[k] && <span role="alert">{errors[k]}</span>}
+              </span>
+            </label>
+          );
+        }
         if (def.type === 'rows') {
           const rows = [...rowsOf(k), ...Array.from({ length: BLANK_ROWS }, () => ({}))];
           return (

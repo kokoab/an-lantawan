@@ -6,6 +6,7 @@ import TrashIcon from '../../../assets/icons/admin/trash.svg';
 import UploadIcon from '../../../assets/icons/admin/upload.svg';
 import MonthSelect from '../../../components/admin/MonthSelect.astro';
 import PdfUpload from '../../../components/admin/PdfUpload.astro';
+import { acceptsFileForm } from '../../../core/media';
 import { db } from '../../../db/client';
 import { getIssueById, listAllIssues, setIssueArchived } from '../../../db/queries/admin/issues';
 import { getMedia } from '../../../db/queries/admin/media';
@@ -26,6 +27,10 @@ let editErrors: Record<string, string> = {};
 let addOpen = Astro.url.searchParams.has('add');
 
 if (Astro.request.method === 'POST') {
+  if (!acceptsFileForm(Astro.request))
+    return new Response('Use the Print issues uploader for large PDFs. Keep photos under 10 MB.', {
+      status: 413,
+    });
   const form = await readFormWithFiles(Astro.request);
   const intent = one(form.values, 'intent');
   const issueId = Number(one(form.values, 'issueId'));
@@ -137,6 +142,7 @@ const [editUploaded, addUploaded] = await Promise.all([
         {editing && (
           <section class="panel" id="edit" aria-labelledby="edit-title">
             <h2 id="edit-title">Edit issue</h2>
+            <a class="btn btn-secondary wide" href={`/admin/print/${editing.id}`}>Reader settings and preview</a>
             <form class="form" method="post" enctype="multipart/form-data">
               <input type="hidden" name="intent" value="save" />
               <input type="hidden" name="issueId" value={editing.id} />
@@ -264,7 +270,7 @@ const [editUploaded, addUploaded] = await Promise.all([
           <input type="hidden" name="intent" value="delete" />
           <input type="hidden" name="issueId" value={editing.id} />
           <h2 id="delete-title">Delete “{editing.title}”?</h2>
-          <p>The PDF and the cover are removed from the site, and links to this issue stop working. This can’t be undone.</p>
+          <p>The PDF, cover, background and soundtrack are removed from this issue, and links to this issue stop working. This can’t be undone.</p>
           <div class="dialog-actions">
             <button type="button" class="btn btn-secondary" data-close-dialog>Keep the issue</button>
             <button type="submit" class="btn btn-danger-solid"><TrashIcon /> Delete issue</button>

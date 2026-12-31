@@ -11,6 +11,9 @@ import PinIcon from '../../../assets/icons/admin/pin.svg?raw';
 import SendIcon from '../../../assets/icons/admin/send.svg?raw';
 import TrashIcon from '../../../assets/icons/admin/trash.svg?raw';
 import UploadIcon from '../../../assets/icons/admin/upload.svg?raw';
+import { sameKey } from '../../../core/people-search';
+import { slugify } from '../../../core/slug';
+import { CREDIT_ROLES, isLive } from '../../../core/stories';
 import type { EditorChoices, EditorStory } from '../../../lib/story-editor-props';
 import BlockList, { type Item } from './BlockList.svelte';
 import CoverDialog, { type Cover } from './CoverDialog.svelte';
@@ -53,28 +56,22 @@ let s = $state<Story>(JSON.parse(JSON.stringify(story)));
 let items = $state<Item[]>(
   (story.body.content.length ? story.body.content : [{ type: 'paragraph' }]).map((node, i) => ({
     key: i + 1,
-    node: node as Record<string, any>,
+    node: node as Item['node'],
   })),
 );
-const slugOf = (t: string) =>
-  t
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
 // A draft's link follows its headline until someone types a link of their own.
 let slugAuto = $state(
   !story.id ||
     (story.status === 'draft' &&
-      (story.slug.startsWith('draft-') || story.slug === slugOf(story.title))),
+      (story.slug.startsWith('draft-') || story.slug === slugify(story.title))),
 );
 let credits = $state({
   writer: [...story.credits.writer],
   photographer: [...story.credits.photographer],
   artist: [...story.credits.artist],
+  editor: [...story.credits.editor],
 });
+let staff = $state([...people]);
 let pickers: Array<PeoplePicker | undefined> = [];
 let tagText = $state(story.tags.join(', '));
 
@@ -84,7 +81,12 @@ let saveState = $state<'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'confli
 let savedAt = $state<number | null>(story.updatedAt);
 let savedBy = $state<string | null>(story.savedBy);
 let errors = $state<Record<string, string>>({});
-let conflict = $state<{ by: string | null } | null>(null);
+let conflict = $state<{
+  id: number | null;
+  by: string | null;
+  revision: number | null;
+  status: string | null;
+} | null>(null);
 let others = $state<Array<{ name: string }>>([]);
 let schedule = $state<'now' | 'later' | 'keep'>(story.status === 'draft' ? 'now' : 'keep');
 let scheduledFor = $state<string | null>(
@@ -104,8 +106,14 @@ let headlineEl: HTMLTextAreaElement;
 let fileInput: HTMLInputElement;
 let pickerTarget: 'cover' | number = 'cover';
 
-const live = $derived(s.status === 'published');
-const autosaves = $derived(!live && s.status !== 'archived');
+let now = $state(Date.now());
+const live = $derived(
+  isLive(
+    { status: s.status, publishedAt: s.publishedAt === null ? null : new Date(s.publishedAt) },
+    new Date(now),
+  ),
+);
+const autosaves = $derived(s.status === 'draft');
 const isOpinion = $derived(
   ['opinion', 'editorial', 'cartoon'].includes(s.kind) ||
     sections.find((x) => x.id === s.sectionId)?.slug === 'opinion',
@@ -134,8 +142,11 @@ const longDate = (ms: number) =>
 
 const status = $derived.by(() => {
   if (saveState === 'saving') return 'Saving…';
-  if (saveState === 'error') return 'Couldn’t save. Check your connection; trying again shortly.';
-  if (saveState === 'conflict') return 'Not saved: someone else saved a newer version.';
+  if (saveState === 'error')
+    return autosaves
+      ? 'Couldn’t save. Trying again shortly.'
+      : 'Couldn’t save. Check your connection and try again.';
+  if (saveState === 'conflict') return 'This story has changed. Your edits are still here.';
   if (!s.id) return 'Not saved yet. Drafts save on their own once you start typing.';
   if (live)
     return saveState === 'dirty'
@@ -157,8 +168,7 @@ const split = (t: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-function payload(force = false, commitPending = false) {
-  if (commitPending) for (const p of pickers) p?.flush();
+function fields() {
   return {
     sectionId: s.sectionId,
     kind: s.kind,
@@ -166,127 +176,140 @@ function payload(force = false, commitPending = false) {
     slug: s.slug,
     slugAuto,
     dek: s.dek,
-    credits: $state.snapshot(credits),
+    credits,
     body: { type: 'doc', content: items.map((i) => i.node) },
     coverId: s.cover?.id ?? null,
     cartoonOnTop: s.cartoonOnTop,
     writerPhoto: s.writerPhoto,
     videoUrl: s.videoUrl,
     tags: split(tagText),
-    eventIds: isSportsfest ? s.eventIds : [],
+    eventIds: s.eventIds,
     shareTitle: s.shareTitle,
     shareSummary: s.shareSummary,
     pinned: s.pinned,
-    baseUpdatedAt: savedAt,
-    force,
   };
 }
 
+const creationKey = crypto.randomUUID();
 let timer: ReturnType<typeof setTimeout> | null = null;
-let inflight: Promise<boolean> | null = null;
+let acknowledged = JSON.stringify(fields());
+let savedPinned = s.pinned;
+let pendingCreate: string | null = null;
+let transitioning = $state(false);
 
-/** Saves now. Resolves true when the server has the latest version. */
-async function save(force = false, commitPending = false): Promise<boolean> {
-  if (inflight) await inflight;
-  if (!s.title.trim() && !s.id && items.every((i) => !JSON.stringify(i.node).includes('"text"')))
-    return true;
-  saveState = 'saving';
-  inflight = (async () => {
-    try {
-      const res = await fetch(s.id ? `/api/admin/stories/${s.id}` : '/api/admin/stories', {
-        method: s.id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload(force, commitPending)),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 409) {
-        conflict = data.conflict ?? { by: null };
-        saveState = 'conflict';
-        return false;
-      }
-      if (!res.ok || !data.ok) {
-        errors = data.errors ?? {};
-        saveState = Object.keys(errors).length ? 'dirty' : 'error';
-        if (!Object.keys(errors).length) schedule_retry();
-        return false;
-      }
-      errors = {};
-      conflict = null;
-      const first = !s.id;
-      s.id = data.id;
-      s.slug = data.slug;
-      s.status = data.status;
-      savedAt = data.updatedAt;
-      savedBy = data.by ?? me;
-      saveState = 'saved';
-      if (first) history.replaceState(null, '', `/admin/stories/${data.id}`);
-      return true;
-    } catch {
-      saveState = 'error';
-      schedule_retry();
-      return false;
-    } finally {
-      inflight = null;
-    }
-  })();
-  return inflight;
-}
-
-/** A save someone asked for with a button: text left in a credits box is added first. Autosave leaves it there. */
-const saveNow = (force = false) => save(force, true);
-
-function schedule_retry() {
+function scheduleSave(delay: number) {
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => save(), 8000);
+  if (autosaves && !conflict) timer = setTimeout(() => save('autosave'), delay);
 }
 
-/** Every edit marks the story changed; drafts save themselves a moment after typing stops. */
-function changed() {
-  if (saveState === 'conflict') return;
-  saveState = 'dirty';
-  if (!autosaves) return;
+function changed(current: string) {
+  if (conflict || saveState === 'saving') return;
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => save(), 1200);
-}
-
-// Watch everything that is saved.
-let ready = false;
-$effect(() => {
-  JSON.stringify([
-    s.sectionId,
-    s.kind,
-    s.title,
-    s.slug,
-    s.dek,
-    s.cover?.id,
-    s.cartoonOnTop,
-    s.writerPhoto,
-    s.videoUrl,
-    s.eventIds,
-    s.shareTitle,
-    s.shareSummary,
-    s.pinned,
-    credits,
-    tagText,
-    items,
-  ]);
-  // Only the fields above count: changed() reads the save state, which saving updates.
-  if (ready) untrack(changed);
-  ready = true;
-});
-
-// While a headline is typed, the link follows it until someone edits the link by hand.
-$effect(() => {
-  if (slugAuto && !live) {
-    s.slug = s.title
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 80);
+  if (current === acknowledged && !pendingCreate) {
+    saveState = s.id ? 'saved' : 'idle';
+    return;
   }
+  saveState = 'dirty';
+  scheduleSave(1200);
+}
+
+$effect(() => {
+  const current = JSON.stringify(fields());
+  untrack(() => changed(current));
 });
+
+// Re-evaluate a scheduled story even if the tab stays open past publication.
+$effect(() => {
+  if (s.status !== 'scheduled' || !s.publishedAt || live) return;
+  const timeout = setTimeout(
+    () => (now = Date.now()),
+    Math.max(0, Math.min(s.publishedAt - Date.now(), 2_147_483_647)),
+  );
+  return () => clearTimeout(timeout);
+});
+
+function showConflict(data: { conflict?: typeof conflict }) {
+  conflict = data.conflict ?? { id: s.id, by: null, revision: null, status: null };
+  saveState = 'conflict';
+  if (timer) clearTimeout(timer);
+}
+
+/** A successful response acknowledges only the snapshot we actually sent. */
+async function save(intent: 'autosave' | 'save', overwrite = false): Promise<boolean> {
+  if (saveState === 'saving' || transitioning || (conflict && !overwrite)) return false;
+  if (intent === 'autosave' && !autosaves) return false;
+  if (timer) clearTimeout(timer);
+  if (intent === 'save' && pickers.some((p) => p && !p.flush())) {
+    errors.credits = 'Several people have that name. Choose the right person from Staff.';
+    return false;
+  }
+  const current = JSON.stringify(fields());
+  if (current === acknowledged && !overwrite && !pendingCreate) return !!s.id;
+  const snapshot: ReturnType<typeof fields> = JSON.parse(pendingCreate ?? current);
+  const first = !s.id;
+  if (first) pendingCreate = JSON.stringify(snapshot);
+  const revision = overwrite ? conflict?.revision : s.revision;
+  saveState = 'saving';
+  try {
+    const res = await fetch(s.id ? `/api/admin/stories/${s.id}` : '/api/admin/stories', {
+      method: s.id ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...snapshot,
+        intent,
+        revision,
+        creationKey: first ? creationKey : null,
+        pinned: snapshot.pinned === savedPinned ? null : snapshot.pinned,
+      }),
+    });
+    const data = await res.json();
+    if (res.status === 409) {
+      showConflict(data);
+      return false;
+    }
+    if (res.status === 422) {
+      pendingCreate = null;
+      errors = data.errors ?? {};
+      saveState = conflict ? 'conflict' : 'dirty';
+      if (JSON.stringify(fields()) !== current) scheduleSave(1200);
+      return false;
+    }
+    if (!res.ok || !data.ok) throw new Error('Save failed');
+    errors = {};
+    conflict = null;
+    pendingCreate = null;
+    s.id = data.id;
+    s.revision = data.revision;
+    s.status = data.status;
+    savedAt = data.updatedAt;
+    savedBy = data.by ?? me;
+    savedPinned = snapshot.pinned;
+    if (s.slug === snapshot.slug && s.title === snapshot.title && slugAuto === snapshot.slugAuto) {
+      s.slug = data.slug;
+    }
+    snapshot.slug = data.slug;
+    for (const person of data.resolved) {
+      if (!staff.some((p) => p.id === person.id)) staff.push(person);
+      for (const role of CREDIT_ROLES) {
+        for (const credit of [...credits[role], ...snapshot.credits[role]]) {
+          if (credit.id === null && sameKey(credit.name) === sameKey(person.name))
+            credit.id = person.id;
+        }
+      }
+    }
+    acknowledged = JSON.stringify(snapshot);
+    const latest = JSON.stringify(fields()) === acknowledged;
+    saveState = latest ? 'saved' : 'dirty';
+    if (!latest) scheduleSave(1200);
+    if (first) history.replaceState(null, '', `/admin/stories/${data.id}`);
+    return latest && !pickers.some((p) => p?.hasPending());
+  } catch {
+    saveState = conflict ? 'conflict' : 'error';
+    scheduleSave(8000);
+    return false;
+  }
+}
+const saveNow = (overwrite = false) => save('save', overwrite);
 
 let presence: ReturnType<typeof setInterval> | null = null;
 async function ping() {
@@ -301,7 +324,7 @@ async function ping() {
 }
 
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (saveState === 'dirty' || saveState === 'saving' || saveState === 'error')
+  if ((saveState !== 'idle' && saveState !== 'saved') || pickers.some((p) => p?.hasPending()))
     event.preventDefault();
 }
 
@@ -326,51 +349,97 @@ function autoGrow() {
 /* Publishing */
 
 const action = $derived(
-  live ? 'Update' : schedule === 'later' && scheduledFor ? 'Schedule' : 'Publish',
+  schedule === 'later' && scheduledFor
+    ? 'Schedule'
+    : live || s.status === 'scheduled'
+      ? 'Update'
+      : 'Publish',
 );
 
 async function startPublish() {
-  if (live) {
-    if (await saveNow()) location.href = `/admin/stories/${s.id}?done=saved`;
+  if (!(await saveNow())) return;
+  if (action === 'Update') {
+    location.href = `/admin/stories/${s.id}?done=saved`;
     return;
   }
-  if (!(await saveNow())) return;
-  const res = await fetch(`/api/admin/stories/${s.id}/publish`);
-  const data = await res.json();
-  publishDialog.open(data.checks ?? []);
+  transitioning = true;
+  try {
+    const res = await fetch(`/api/admin/stories/${s.id}/publish`);
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error('Check failed');
+    if (data.revision !== s.revision) showConflict({});
+    else publishDialog.open(data.checks);
+  } catch {
+    notice = 'Couldn’t check the story. Try again.';
+  } finally {
+    transitioning = false;
+  }
 }
 
 async function publish() {
   const at = schedule === 'later' ? scheduledFor : null;
-  const res = await fetch(`/api/admin/stories/${s.id}/publish`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ at }),
-  });
-  const data = await res.json().catch(() => ({}));
-  publishDialog.close();
-  if (res.ok && data.ok)
-    location.href = `/admin/stories/${s.id}?done=${data.status === 'scheduled' ? 'scheduled' : 'published'}`;
-  else if (data.checks) publishDialog.open(data.checks);
-  else notice = 'Publishing didn’t go through. Try again.';
+  transitioning = true;
+  try {
+    const res = await fetch(`/api/admin/stories/${s.id}/publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ at, revision: s.revision }),
+    });
+    const data = await res.json();
+    publishDialog.close();
+    if (res.status === 409) showConflict(data);
+    else if (res.ok && data.ok)
+      location.href = `/admin/stories/${s.id}?done=${data.status === 'scheduled' ? 'scheduled' : 'published'}`;
+    else if (data.checks) publishDialog.open(data.checks);
+    else notice = 'Publishing didn’t go through. Try again.';
+  } catch {
+    publishDialog.close();
+    notice = 'Publishing didn’t go through. Try again.';
+  } finally {
+    transitioning = false;
+  }
 }
 
 async function setState(intent: 'unpublish' | 'archive' | 'restore') {
-  if (!s.id) return;
+  if (!s.id || transitioning || saveState === 'saving' || conflict) return;
   const ask = {
     unpublish: 'Take this story off the site and move it to drafts?',
     archive: 'Archive this story? It disappears from the site but stays here.',
     restore: 'Bring this story back as a draft?',
   };
   if (!window.confirm(ask[intent])) return;
-  await saveNow();
-  const res = await fetch(`/api/admin/stories/${s.id}/state`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ intent }),
-  });
-  if (res.ok)
+  // Never write unsaved text to a live story on the way to taking it offline.
+  if (!autosaves && saveState !== 'saved' && intent === 'archive') {
+    notice = 'Update the story or move it to drafts before archiving your changes.';
+    return;
+  }
+  if (autosaves && !(await saveNow())) return;
+  transitioning = true;
+  try {
+    const res = await fetch(`/api/admin/stories/${s.id}/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent, revision: s.revision }),
+    });
+    const data = await res.json();
+    if (res.status === 409) {
+      showConflict(data);
+      return;
+    }
+    if (!res.ok || !data.ok) throw new Error('Status change failed');
+    if (intent !== 'archive' && (saveState !== 'saved' || pickers.some((p) => p?.hasPending()))) {
+      s.status = 'draft';
+      s.revision = data.revision;
+      schedule = 'now';
+      transitioning = false;
+      if (!(await saveNow())) return;
+    }
     location.href = `/admin/stories/${s.id}?done=${intent === 'archive' ? 'archived' : intent === 'restore' ? 'restored' : 'unpublished'}`;
+  } catch {
+    notice = 'Couldn’t change the story’s status. Reload to check it before trying again.';
+  } finally {
+    transitioning = false;
+  }
 }
 
 function fix(id: string) {
@@ -435,7 +504,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
 }
 </script>
 
-<div class="editor">
+<div class="editor" inert={transitioning}>
   <header class="ed-head">
     <div class="admin-title">
       <a class="admin-back" href="/admin/stories">All stories</a>
@@ -448,26 +517,29 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
       {:else}
         <button class="btn btn-secondary" type="button" disabled>{@html EyeIcon} Preview</button>
       {/if}
-      <button class="btn btn-sunrise" type="button" onclick={startPublish} disabled={!s.title.trim() || saveState === 'saving'}>{@html SendIcon} {action}</button>
+      <button class="btn btn-sunrise" type="button" onclick={startPublish} disabled={!s.title.trim() || saveState === 'saving' || !!conflict || uploading || s.status === 'archived'}>{@html SendIcon} {action}</button>
     </div>
   </header>
 
   {#if others.length}
     <p class="banner" role="status">
       <span class="initials">{others[0].name.split(' ').map((w) => w[0]).slice(0, 2).join('')}</span>
-      <span>{others.map((o) => o.name).join(' and ')} {others.length === 1 ? 'is' : 'are'} also editing this story. Changes are saved for both of you; if you both save over each other, you’ll be asked which to keep.</span>
+      <span>{others.map((o) => o.name).join(' and ')} {others.length === 1 ? 'is' : 'are'} also editing this story. If the story changes before you save, you’ll be asked which version to keep.</span>
       {#if s.id}<a class="text-link" href={`/admin/stories/${s.id}/preview`} target="_blank" rel="noopener">Open read-only</a>{/if}
     </p>
   {/if}
   {#if conflict}
     <div class="conflict" role="alert">
-      <p>{conflict.by ?? 'Someone else'} saved this story after you opened it. Load their version, or keep yours and save over it.</p>
+      <p>{conflict.by && conflict.by !== me ? `${conflict.by} saved a newer version.` : 'There’s a newer version on file.'} Review it before replacing any changes.</p>
       <div class="form-actions">
-        <button type="button" class="btn btn-secondary" onclick={() => location.reload()}>Load their version</button>
-        <button type="button" class="btn btn-primary" onclick={() => saveNow(true)}>Keep mine</button>
+        <button type="button" class="btn btn-secondary" onclick={() => location.assign(`/admin/stories/${conflict?.id ?? s.id}`)}>Load latest version</button>
+        {#if conflict.revision && conflict.status === s.status && s.id}
+          <button type="button" class="btn btn-primary" onclick={() => saveNow(true)}>Keep mine</button>
+        {/if}
       </div>
     </div>
   {/if}
+  {#if errors.form}<p class="admin-error-summary" role="alert">{errors.form}</p>{/if}
   {#if notice}<p class="admin-error-summary" role="alert">{notice}</p>{/if}
   {#if s.status === 'archived'}
     <p class="banner grey">This story is archived and hidden from the site. <button type="button" class="link-button" onclick={() => setState('restore')}>Bring it back as a draft</button></p>
@@ -488,7 +560,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
       </div>
       <div class="field">
         <label for="headline">Headline</label>
-        <textarea id="headline" class="headline" rows="1" maxlength="200" placeholder="Write a headline" bind:value={s.title} bind:this={headlineEl} oninput={autoGrow}></textarea>
+        <textarea id="headline" class="headline" rows="1" maxlength="200" placeholder="Write a headline" bind:value={s.title} bind:this={headlineEl} oninput={(e) => { autoGrow(); if (slugAuto && autosaves) s.slug = slugify(e.currentTarget.value); }}></textarea>
         {#if errors.title}<p class="field-error">{errors.title}</p>{/if}
       </div>
       <div class="field">
@@ -499,27 +571,32 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
         <div class="field">
           <label for="credit-words">{isOpinion && s.cartoonOnTop ? 'Cartoon' : 'Words'}</label>
           {#if isOpinion && s.cartoonOnTop}
-            <PeoplePicker bind:this={pickers[0]} id="credit-words" {people} bind:value={credits.artist} />
+            <PeoplePicker bind:this={pickers[0]} id="credit-words" people={staff} bind:value={credits.artist} />
           {:else}
-            <PeoplePicker bind:this={pickers[0]} id="credit-words" {people} bind:value={credits.writer} />
+            <PeoplePicker bind:this={pickers[0]} id="credit-words" people={staff} bind:value={credits.writer} />
           {/if}
         </div>
         <div class="field">
           <label for="credit-photos">Photos</label>
-          <PeoplePicker bind:this={pickers[1]} id="credit-photos" {people} bind:value={credits.photographer} />
+          <PeoplePicker bind:this={pickers[1]} id="credit-photos" people={staff} bind:value={credits.photographer} />
         </div>
         {#if !(isOpinion && s.cartoonOnTop)}
           <div class="field">
             <label for="credit-layout">Layout</label>
-            <PeoplePicker bind:this={pickers[2]} id="credit-layout" {people} bind:value={credits.artist} />
+            <PeoplePicker bind:this={pickers[2]} id="credit-layout" people={staff} bind:value={credits.artist} />
           </div>
         {:else}
           <div class="field">
             <label for="credit-words2">Words</label>
-            <PeoplePicker bind:this={pickers[2]} id="credit-words2" {people} bind:value={credits.writer} />
+            <PeoplePicker bind:this={pickers[2]} id="credit-words2" people={staff} bind:value={credits.writer} />
           </div>
         {/if}
+        <div class="field">
+          <label for="credit-editor">Editing</label>
+          <PeoplePicker bind:this={pickers[3]} id="credit-editor" people={staff} bind:value={credits.editor} />
+        </div>
       </div>
+      {#if errors.credits}<p class="field-error" role="alert">{errors.credits}</p>{/if}
       <p class="hint">Pick from Staff. New names are added to Staff.</p>
       <hr />
       <div class="field">
@@ -542,7 +619,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
           <h2>Opinion layout</h2>
           <label class="switch">
             <input type="checkbox" bind:checked={s.cartoonOnTop} />
-            <span class="switch-text"><strong>Cartoon on top</strong><span>Shows the cartoon full width above the headline, like a news photo. Turn off for the black opinion header with no image.</span></span>
+            <span class="switch-text"><strong>Cartoon on top</strong><span>Shows the full cartoon below the byline. Turn off to start with the story text.</span></span>
           </label>
           <label class="switch">
             <input type="checkbox" bind:checked={s.writerPhoto} />
@@ -553,6 +630,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
 
       <section class="panel">
         <h2>{isOpinion && s.cartoonOnTop ? 'Cartoon' : 'Cover photo'}</h2>
+        {#if errors.coverId}<p class="field-error" role="alert">{errors.coverId}</p>{/if}
         {#if s.cover}
           <button type="button" class="cover" onclick={() => s.cover && coverDialog.open(s.cover)} aria-label="Edit the cover photo’s description, crop and sharing">
             <img src={`/media/${s.cover.key}`} alt={s.cover.alt} />
@@ -587,7 +665,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
             }}
           >
             {#if s.status === 'draft' || s.status === 'archived'}<option value="now">Now, when I press Publish</option>{/if}
-            {#if s.status !== 'draft' && s.status !== 'archived' && s.publishedAt}<option value="keep">{s.status === 'scheduled' ? 'Scheduled' : 'Published'} {longDate(s.publishedAt)}</option>{/if}
+            {#if s.status !== 'draft' && s.status !== 'archived' && s.publishedAt}<option value="keep">{live ? 'Published' : 'Scheduled'} {longDate(s.publishedAt)}</option>{/if}
             {#if scheduledFor && schedule === 'later'}<option value="later">Goes live {longDate(Date.parse(scheduledFor))}</option>{:else}<option value="later">{live ? 'Change the date…' : 'Schedule for later…'}</option>{/if}
           </select>
           {#if s.status === 'scheduled' || live}
@@ -608,10 +686,10 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
           <input id="tags" type="text" placeholder="Add tags" bind:value={tagText} />
           {#if errors.tags}<p class="field-error">{errors.tags}</p>{/if}
         </div>
-        {#if isSportsfest && events.length}
+        {#if (isSportsfest || s.eventIds.length) && events.length}
           <fieldset class="events">
             <legend>Sportsfest events it covers</legend>
-            {#each events.filter((e) => e.year === events[0].year) as e}
+            {#each events.filter((e) => e.year === events[0].year || s.eventIds.includes(e.id)) as e}
               <label class="check small">
                 <input type="checkbox" checked={s.eventIds.includes(e.id)} onchange={(ev) => (s.eventIds = ev.currentTarget.checked ? [...s.eventIds, e.id] : s.eventIds.filter((x) => x !== e.id))} />
                 {e.name}
@@ -668,14 +746,9 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
 <ScheduleDialog
   bind:this={scheduleDialog}
   allowPast={live}
-  onschedule={async (iso) => {
+  onschedule={(iso) => {
     scheduledFor = iso;
     schedule = 'later';
-    if (live && s.id) {
-      await saveNow();
-      const res = await fetch(`/api/admin/stories/${s.id}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ at: iso }) });
-      if (res.ok) location.href = `/admin/stories/${s.id}?done=saved`;
-    }
   }}
 />
 <PublishDialog bind:this={publishDialog} {action} onpublish={publish} onfix={fix} />
@@ -832,7 +905,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
   }
   @media (min-width: 768px) {
     .credits {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
   @media (min-width: 1024px) {

@@ -3,12 +3,15 @@ import CheckIcon from '../../../assets/icons/admin/check.svg';
 import CloseIcon from '../../../assets/icons/admin/close.svg';
 import PlusIcon from '../../../assets/icons/admin/plus.svg';
 import SendIcon from '../../../assets/icons/admin/send.svg';
+import Pager from '../../../components/admin/Pager.astro';
+import { cursorQuery, parseCursor } from '../../../core/sumat/cursor';
 import {
   letterSlug,
   possibleDuplicates,
   relatedStoryBody,
   signatureChoices,
 } from '../../../core/sumat/letters';
+import { INBOX_PER_PAGE, isTriageAction, parseIds } from '../../../core/sumat/triage';
 import { formatClock, formatWhen } from '../../../core/when';
 import { db } from '../../../db/client';
 import { listAllSections } from '../../../db/queries/admin/sections';
@@ -21,13 +24,23 @@ import {
   openSumat,
   publishLetter,
   setMessageNotes,
-  setStatuses,
   updatePrompt,
 } from '../../../db/queries/admin/sumat';
 import { listNewest } from '../../../db/queries/stories';
 import { currentPrompt } from '../../../db/queries/sumat';
 import Admin from '../../../layouts/Admin.astro';
-import { doneRedirect, editorOf, one, readForm, record } from '../../../lib/admin';
+import {
+  DONE,
+  type DoneCode,
+  doneRedirect,
+  doneUrl,
+  editorOf,
+  idParam,
+  one,
+  readForm,
+  record,
+} from '../../../lib/admin';
+import { triageMessages } from '../../../lib/sumat-triage';
 import { storyUrl } from '../../../lib/urls';
 
 const editor = editorOf(Astro);
@@ -39,18 +52,15 @@ const TABS: Array<{ value: MessageStatus; label: string }> = [
   { value: 'archived', label: 'Archived' },
 ];
 const tab = TABS.find((t) => t.value === Astro.url.searchParams.get('show')) ?? TABS[0];
-const base = `/admin/sumat?show=${tab.value}`;
+const cursor = parseCursor(Astro.url.searchParams);
+const firstPage = `/admin/sumat?show=${tab.value}`;
+const base = cursor ? `${firstPage}&${cursor.dir}=${cursor.at}-${cursor.id}` : firstPage;
 let problem: string | null = null;
 
 if (Astro.request.method === 'POST') {
   const form = await readForm(Astro.request);
   const intent = one(form, 'intent');
-  const list = (n: string) =>
-    ([] as string[])
-      .concat(form[n] ?? [])
-      .map(Number)
-      .filter((x) => Number.isInteger(x) && x > 0);
-  const openId = Number(one(form, 'open')) || null;
+  const openId = idParam(one(form, 'open'));
   const back = `${base}${openId ? `&open=${openId}` : ''}`;
   const prompt = await currentPrompt(db);
 
@@ -89,30 +99,21 @@ if (Astro.request.method === 'POST') {
   } else if (intent === 'notes' && openId) {
     await setMessageNotes(db, openId, one(form, 'notes').trim().slice(0, 2000) || null);
     return doneRedirect(Astro, back, 'saved');
-  } else if (['shortlisted', 'archived', 'new'].includes(intent) || intent === 'duplicate') {
-    const ids = list('ids').length ? list('ids') : openId ? [openId] : [];
-    const status = (intent === 'duplicate' ? 'archived' : intent) as MessageStatus;
-    if (ids.length) {
-      await setStatuses(db, ids, status);
-      if (intent === 'duplicate')
-        for (const id of ids) await setMessageNotes(db, id, 'Marked as a duplicate.');
-      const label = {
-        shortlisted: 'Shortlisted',
-        archived: intent === 'duplicate' ? 'Marked as duplicate' : 'Archived',
-        new: 'Moved back to New',
-      }[status as 'new'];
-      await record(editor, {
-        action: 'update',
-        entityType: 'sumat',
-        summary: `${label} ${ids.length} Sumat ${ids.length === 1 ? 'letter' : 'letters'}`,
-        undo: { kind: 'messages', ids, status: tab.value },
-      });
-    }
-    return doneRedirect(
-      Astro,
-      base,
-      intent === 'archived' || intent === 'duplicate' ? 'archived' : 'saved',
+  } else if (isTriageAction(intent)) {
+    const picked = parseIds(form.ids);
+    const result = await triageMessages(
+      db,
+      editor,
+      picked.length ? picked : openId ? [openId] : [],
+      intent,
     );
+    if (result.ok)
+      return doneRedirect(
+        Astro,
+        base,
+        intent === 'archived' || intent === 'duplicate' ? 'archived' : 'saved',
+      );
+    problem = result.problem;
   } else if (intent === 'publish' && openId) {
     const message = await getMessage(db, openId);
     if (message && !message.letter) {
@@ -129,20 +130,25 @@ if (Astro.request.method === 'POST') {
       if (await storySlugTaken(db, slug, null))
         problem = 'A story already uses this letter’s address.';
       else {
-        const storyId = await publishLetter(db, message, {
-          text,
-          signature,
-          sectionId,
-          slug,
-          publishedAt: new Date(),
-          body: relatedStory ? relatedStoryBody(storyUrl(relatedStory)) : undefined,
-        });
-        await record(editor, {
-          action: 'publish',
-          entityType: 'story',
-          entityId: storyId,
-          summary: `Published a Sumat letter signed “${signature}”`,
-        });
+        try {
+          const storyId = await publishLetter(db, message, {
+            text,
+            signature,
+            sectionId,
+            slug,
+            publishedAt: new Date(),
+            body: relatedStory ? relatedStoryBody(storyUrl(relatedStory)) : undefined,
+          });
+          await record(editor, {
+            action: 'publish',
+            entityType: 'story',
+            entityId: storyId,
+            summary: `Published a Sumat letter signed “${signature}”`,
+          });
+        } catch (e) {
+          // A second click on Publish loses to the first one. Only that is fine to ignore.
+          if (!(await getMessage(db, message.id))?.letter) throw e;
+        }
         return doneRedirect(Astro, `${base}&open=${message.id}`, 'published');
       }
     }
@@ -150,11 +156,19 @@ if (Astro.request.method === 'POST') {
   Astro.response.status = 422;
 }
 
-const [{ rows, counts }, prompt] = await Promise.all([
-  listMessages(db, { status: tab.value, page: 1, perPage: 100 }),
+const [{ rows, counts, hasNewer, hasOlder }, prompt] = await Promise.all([
+  listMessages(db, { status: tab.value, cursor, perPage: INBOX_PER_PAGE }),
   currentPrompt(db),
 ]);
-const openId = Number(Astro.url.searchParams.get('open')) || rows[0]?.id || null;
+if (rows.length === 0 && cursor) {
+  // The last letters on this page were just moved. Go back to the first page, keeping the notice.
+  const code = Astro.url.searchParams.get('done');
+  return Astro.redirect(
+    code && code in DONE ? doneUrl(firstPage, code as DoneCode) : firstPage,
+    303,
+  );
+}
+const openId = idParam(Astro.url.searchParams.get('open') ?? undefined) ?? rows[0]?.id ?? null;
 const open = openId ? await getMessage(db, openId) : null;
 const dupes = possibleDuplicates(rows);
 const recent = open && !open.letter ? await listNewest(db, { limit: 20 }) : [];
@@ -164,7 +178,6 @@ const when = (d: Date) => {
   const w = formatWhen(d, now, { withTime: false });
   return w === 'Today' ? formatClock(d) : w;
 };
-const index = rows.findIndex((r) => r.id === open?.id);
 const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
   new: { label: 'New', tone: 'sun' },
   shortlisted: { label: 'Shortlisted', tone: 'grey' },
@@ -226,6 +239,7 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
           </span>
         </div>
         <div class="panes">
+          <div class="list-col">
           <ul class="list" aria-label="Letters">
             {rows.map((m) => (
               <li class:list={{ on: m.id === open?.id }}>
@@ -243,6 +257,8 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
               </li>
             ))}
           </ul>
+          <Pager newer={hasNewer ? `${firstPage}&${cursorQuery('after', rows[0])}` : null} older={hasOlder ? `${firstPage}&${cursorQuery('before', rows[rows.length - 1])}` : null} />
+          </div>
 
           {open && (
             <article class="panel reader" aria-label="Letter">
@@ -397,6 +413,12 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
     gap: 16px;
     align-items: start;
   }
+  .list-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
   .list {
     margin: 0;
     padding: 0;
@@ -430,7 +452,7 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
     width: 16px;
     height: 16px;
     margin: 0;
-    accent-color: #ffd400;
+    accent-color: var(--yellow);
   }
   .list a {
     display: flex;

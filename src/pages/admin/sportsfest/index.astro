@@ -1,6 +1,7 @@
 ---
 import Field from '../../../components/admin/Field.astro';
 import { parseForm } from '../../../core/forms';
+import { archiveForYear, URUGYAS } from '../../../core/sportsfest/archive';
 import { db } from '../../../db/client';
 import {
   createSportsfest,
@@ -27,7 +28,7 @@ if (Astro.request.method === 'POST') {
   const parsed = parseForm(sportsfestForm, form);
   if (parsed.ok) {
     const { tribuIds: _, ...input } = parsed.data;
-    if (await yearTaken(db, input.year, null))
+    if (archiveForYear(input.year) || (await yearTaken(db, input.year, null)))
       errors.year = 'There is already a Sportsfest that year.';
     else if (input.startsOn && input.endsOn && input.endsOn < input.startsOn)
       errors.endsOn = 'End it on or after the first day.';
@@ -51,11 +52,18 @@ const v = (k: string) => (values[k] ?? '') as string;
 
 <Admin title="Sportsfests" section="sportsfest">
   <a slot="actions" class="btn btn-secondary" href="/admin/sportsfest/tribus">Tribus</a>
+  <section class="panel archive">
+    <div class="panel-head">
+      <h2>{URUGYAS.name}</h2>
+      <a class="btn btn-secondary btn-small" href="/admin/sportsfest/archive">Edit archive</a>
+    </div>
+    <p class="panel-note">The public 2026 pages use the SSC’s final standings and archived event reports. Any 2026 tournament data below stays separate.</p>
+  </section>
   <div class="columns main-side">
     {
       rows.length === 0 ? (
         <div class="empty-state">
-          <h2>No Sportsfest yet</h2>
+          <h2>No tournament records yet</h2>
           <p>Add the next one on the right. Its hub, tally and events appear at /sportsfest.</p>
         </div>
       ) : (
@@ -70,7 +78,7 @@ const v = (k: string) => (values[k] ?? '') as string;
                   <th scope="row"><a href={`/admin/sportsfest/${r.year}`}>{r.name}</a></th>
                   <td class="muted hide-sm">{r.startsOn && r.endsOn ? formatDayRange(r.startsOn, r.endsOn) : 'No dates yet'}</td>
                   <td class="num">{r.events}</td>
-                  <td><span class:list={['badge', { sun: r.status === 'ongoing', ink: r.status === 'final' }]}>{STATUS[r.status]}</span></td>
+                  <td><span class:list={['badge', { sun: r.status === 'ongoing' && !archiveForYear(r.year), ink: r.status === 'final' }]}>{archiveForYear(r.year) ? 'Unpublished' : STATUS[r.status]}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -94,3 +102,7 @@ const v = (k: string) => (values[k] ?? '') as string;
     </form>
   </div>
 </Admin>
+
+<style>
+  .archive { margin-bottom: 24px; }
+</style>

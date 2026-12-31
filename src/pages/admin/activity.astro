@@ -1,14 +1,11 @@
 ---
+import Pager from '../../components/admin/Pager.astro';
 import { parsePage } from '../../core/paging';
 import { initials } from '../../core/people';
 import { formatWhen } from '../../core/when';
 import { db } from '../../db/client';
-import {
-  clearUndo,
-  getActivity,
-  listActivity,
-  listActivityPeople,
-} from '../../db/queries/admin/access';
+import { claimUndo, returnUndo } from '../../db/queries/activity';
+import { getActivity, listActivity, listActivityPeople } from '../../db/queries/admin/access';
 import Admin from '../../layouts/Admin.astro';
 import { AREAS, doneRedirect, editorOf, one, readForm, record } from '../../lib/admin';
 import { applyUndo, UNDO_DAYS, type Undo } from '../../lib/undo';
@@ -23,10 +20,10 @@ if (Astro.request.method === 'POST') {
   const tooOld = row && now.getTime() - row.at.getTime() > UNDO_DAYS * 86_400_000;
   if (!row?.undo) problem = 'That change can’t be undone, or was undone already.';
   else if (tooOld) problem = `Changes can only be undone for ${UNDO_DAYS} days.`;
+  else if (!(await claimUndo(db, row.id))) problem = 'That change was undone a moment ago.';
   else {
     try {
       await applyUndo(db, row.undo as Undo, editor.id);
-      await clearUndo(db, row.id);
       await record(editor, {
         action: 'restore',
         entityType: row.entityType,
@@ -36,6 +33,7 @@ if (Astro.request.method === 'POST') {
       });
       return doneRedirect(Astro, `/admin/activity${Astro.url.search}`, 'restored');
     } catch (e) {
+      await returnUndo(db, row.id, row.undo);
       problem = e instanceof Error ? e.message : 'That change couldn’t be undone.';
     }
   }
@@ -141,15 +139,7 @@ const canUndo = (r: (typeof rows)[number]) =>
     )
   }
   <p class="muted small">Changes can be undone for {UNDO_DAYS} days. Archived items can be brought back the same way.</p>
-  {
-    pages > 1 && (
-      <nav class="pager" aria-label="Pages">
-        {page > 1 ? <a class="btn btn-secondary" href={href(page - 1)}>Newer</a> : <span />}
-        <span class="small">Page {page} of {pages}</span>
-        {page < pages ? <a class="btn btn-secondary" href={href(page + 1)}>Older</a> : <span />}
-      </nav>
-    )
-  }
+  <Pager newer={page > 1 ? href(page - 1) : null} older={page < pages ? href(page + 1) : null} label={`Page ${page} of ${pages}`} />
 </Admin>
 
 <style>

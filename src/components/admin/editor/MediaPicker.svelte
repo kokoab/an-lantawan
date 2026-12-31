@@ -202,14 +202,12 @@ async function upload(event: Event) {
       grid-template-columns: 1fr 1fr;
     }
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .skeleton {
-      animation: pulse 1.2s ease-in-out infinite;
-    }
-    @keyframes pulse {
-      50% {
-        opacity: 0.5;
-      }
+  .skeleton {
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.5;
     }
   }
 </style>

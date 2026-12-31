@@ -7,11 +7,9 @@ import PinIcon from '../../../assets/icons/admin/pin.svg';
 import SearchIcon from '../../../assets/icons/search.svg';
 import { parseForm } from '../../../core/forms';
 import { db } from '../../../db/client';
-import { updatePrompt } from '../../../db/queries/admin/sumat';
 import { getHomepage } from '../../../db/queries/home';
 import { getSettings, saveSettings } from '../../../db/queries/settings';
 import { getSummary, listNewest } from '../../../db/queries/stories';
-import { currentPrompt } from '../../../db/queries/sumat';
 import Admin from '../../../layouts/Admin.astro';
 import { doneRedirect, editorOf, one, readForm, record } from '../../../lib/admin';
 import { homeForm } from '../../../lib/admin-schemas';
@@ -19,18 +17,12 @@ import { formatDate } from '../../../lib/format';
 import { mediaUrl, storyLabel } from '../../../lib/urls';
 
 const editor = editorOf(Astro);
-const [stored, prompt] = await Promise.all([
-  getSettings(db, {
-    'home.pinned_story_id': null as number | null,
-    'home.sumat_band': true,
-    'home.sportsfest_banner': true,
-  }),
-  currentPrompt(db),
-]);
+const stored = await getSettings(db, {
+  'home.pinned_story_id': null as number | null,
+  'home.sportsfest_banner': true,
+});
 const saved = {
   pin: stored['home.pinned_story_id'],
-  prompt: prompt?.text ?? '',
-  sumatBand: stored['home.sumat_band'],
   banner: stored['home.sportsfest_banner'],
 };
 // What the form shows: the saved homepage, or the choices posted back while picking a story.
@@ -46,64 +38,45 @@ if (Astro.request.method === 'POST') {
     const intent = one(form, 'intent');
     state = {
       pin: intent === 'stage' ? d.pick : d.pin,
-      prompt: d.prompt ?? '',
-      sumatBand: d.sumatBand,
       banner: d.banner,
     };
     if (state.pin && !(await getSummary(db, state.pin))) {
       problem = 'That story isn’t published, so it can’t be the top story.';
       state = { ...state, pin: saved.pin };
     } else if (intent === 'save') {
-      if (prompt && !state.prompt) problem = 'Write the prompt shown on the homepage.';
-      else {
-        const changes: Record<string, unknown> = {};
-        const before: Record<string, unknown> = {};
-        const said: string[] = [];
-        const change = (key: string, now: unknown, was: unknown, text: string) => {
-          if (now === was) return;
-          changes[key] = now;
-          before[key] = was;
-          said.push(text);
-        };
-        const pinned = state.pin ? await getSummary(db, state.pin) : null;
-        change(
-          'home.pinned_story_id',
-          state.pin,
-          saved.pin,
-          pinned ? `pinned “${pinned.title}”` : 'unpinned the top story',
-        );
-        change(
-          'home.sumat_band',
-          state.sumatBand,
-          saved.sumatBand,
-          `${state.sumatBand ? 'showed' : 'hid'} the Sumat band`,
-        );
-        change(
-          'home.sportsfest_banner',
-          state.banner,
-          saved.banner,
-          `${state.banner ? 'showed' : 'hid'} the Sportsfest banner`,
-        );
-        if (Object.keys(changes).length) await saveSettings(db, changes, editor.id);
-        if (prompt && state.prompt !== saved.prompt) {
-          await updatePrompt(db, prompt.id, {
-            text: state.prompt,
-            opensAt: prompt.opensAt,
-            closesAt: prompt.closesAt,
-          });
-          said.push(`changed the Sumat prompt to “${state.prompt}”`);
-        }
-        if (said.length) {
-          const summary = said.join(', ');
-          await record(editor, {
-            action: 'update',
-            entityType: 'home',
-            summary: `Homepage: ${summary.charAt(0).toUpperCase()}${summary.slice(1)}`,
-            undo: Object.keys(before).length ? { kind: 'settings', before } : undefined,
-          });
-        }
-        return doneRedirect(Astro, '/admin/home', 'saved');
+      const changes: Record<string, unknown> = {};
+      const before: Record<string, unknown> = {};
+      const said: string[] = [];
+      const change = (key: string, now: unknown, was: unknown, text: string) => {
+        if (now === was) return;
+        changes[key] = now;
+        before[key] = was;
+        said.push(text);
+      };
+      const pinned = state.pin ? await getSummary(db, state.pin) : null;
+      change(
+        'home.pinned_story_id',
+        state.pin,
+        saved.pin,
+        pinned ? `pinned “${pinned.title}”` : 'unpinned the top story',
+      );
+      change(
+        'home.sportsfest_banner',
+        state.banner,
+        saved.banner,
+        `${state.banner ? 'showed' : 'hid'} the Sportsfest banner`,
+      );
+      if (Object.keys(changes).length) await saveSettings(db, changes, editor.id);
+      if (said.length) {
+        const summary = said.join(', ');
+        await record(editor, {
+          action: 'update',
+          entityType: 'home',
+          summary: `Homepage: ${summary.charAt(0).toUpperCase()}${summary.slice(1)}`,
+          undo: Object.keys(before).length ? { kind: 'settings', before } : undefined,
+        });
       }
+      return doneRedirect(Astro, '/admin/home', 'saved');
     }
   }
   if (problem) Astro.response.status = 422;
@@ -182,19 +155,16 @@ const label = (s: { kind: string; section: { name: string }; publishedAt: Date |
     </div>
 
     <div class="stack">
-      <section class="panel" aria-labelledby="sumat-title">
-        <h2 id="sumat-title">Sumat band</h2>
-        <div class="field">
-          <label for="prompt">Prompt shown on the homepage</label>
-          <input id="prompt" name="prompt" type="text" maxlength="300" value={state.prompt} disabled={!prompt} />
-          <p class="hint">
-            {prompt ? 'Same prompt as the Sumat page. Changing it here changes both.' : 'Sumat is closed, so the band is hidden. Open it from the Sumat page.'}
-          </p>
-        </div>
-        <label class="switch">
-          <input type="checkbox" name="sumatBand" checked={state.sumatBand} />
-          <span class="switch-text"><strong>Show the Sumat band</strong></span>
-        </label>
+      <section class="panel" aria-labelledby="cartoons-title">
+        <h2 id="cartoons-title">Opinion strip</h2>
+        {home.cartoons.length > 0 ? (
+          <ul class="latest">
+            {home.cartoons.map((story) => (
+              <li><a href={`/admin/stories/${story.id}`}>{story.title}</a></li>
+            ))}
+          </ul>
+        ) : <p class="panel-note">The strip stays hidden until a cartoon is available.</p>}
+        <p class="muted small">For an Opinion story with an illustration, enable “Cartoon on top”. For imported stories, also add the “Editorial cartoon” tag. The lead and Latest stories are skipped.</p>
       </section>
 
       <section class="panel" aria-labelledby="sf-title">

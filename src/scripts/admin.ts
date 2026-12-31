@@ -1,19 +1,27 @@
 /** Small behaviours shared by every admin page. */
 
-// On phones the sidebar is a full-screen menu opened from the bar at the top.
+// On phones the sidebar is a full-screen menu opened from the bar at the top. While it is
+// open, everything it covers is inert, so Tab can't reach links nobody can see.
 const side = document.getElementById('admin-side');
 const menuButton = document.querySelector<HTMLButtonElement>('[data-admin-menu]');
 const menuClose = document.querySelector<HTMLButtonElement>('[data-admin-menu-close]');
-const setMenu = (open: boolean) => {
+const covered = document.querySelectorAll<HTMLElement>('.skip-link, .admin-bar, .admin-main');
+const desktop = window.matchMedia('(min-width: 1024px)');
+const setMenu = (open: boolean, { restoreFocus = true } = {}) => {
   side?.classList.toggle('open', open);
   menuButton?.setAttribute('aria-expanded', String(open));
+  for (const el of covered) el.inert = open;
   if (open) menuClose?.focus();
-  else menuButton?.focus();
+  else if (restoreFocus) menuButton?.focus();
 };
 menuButton?.addEventListener('click', () => setMenu(true));
 menuClose?.addEventListener('click', () => setMenu(false));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && side?.classList.contains('open')) setMenu(false);
+});
+// From 1024px the sidebar is part of the page, not an overlay, so nothing is covered.
+desktop.addEventListener('change', (event) => {
+  if (event.matches && side?.classList.contains('open')) setMenu(false, { restoreFocus: false });
 });
 
 // Buttons that archive, delete or overwrite ask first. The question names what will happen.

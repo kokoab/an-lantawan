@@ -1,7 +1,136 @@
 ---
-/** Issues are edited on the Print issues page now. */
-import { idParam } from '../../../lib/admin';
+import Check from '../../../assets/icons/admin/check.svg';
+import UploadImage from '../../../assets/icons/admin/upload.svg';
+import Back from '../../../assets/icons/reader/BackToPrint.svg';
+import PdfUpload from '../../../components/admin/PdfUpload.astro';
+import Reader from '../../../components/print/Reader.astro';
+import { acceptsFileForm, uploadName } from '../../../core/media';
+import { db } from '../../../db/client';
+import { getIssueById } from '../../../db/queries/admin/issues';
+import { getMedia } from '../../../db/queries/admin/media';
+import { PAGE_TURNS } from '../../../db/schema';
+import {
+  doneMessage,
+  doneRedirect,
+  editorOf,
+  idParam,
+  readFormWithFiles,
+} from '../../../lib/admin';
+import { saveReader } from '../../../lib/reader-save';
+import { mediaUrl } from '../../../lib/urls';
+import '../../../styles/site.css';
+import '../../../styles/admin.css';
+import '../../../styles/reader-settings.css';
 
 const id = idParam(Astro.params.id);
-return Astro.redirect(id ? `/admin/print?edit=${id}` : '/admin/print', 301);
+const issue = id && (await getIssueById(db, id));
+if (!issue) return Astro.redirect('/admin/print');
+let error = null;
+if (Astro.request.method === 'POST') {
+  if (acceptsFileForm(Astro.request)) {
+    const form = await readFormWithFiles(Astro.request);
+    error = await saveReader(db, issue, form, editorOf(Astro));
+    if (!error) return doneRedirect(Astro, `/admin/print/${id}`, 'saved');
+  } else error = 'Use a background up to 10 MB and audio up to 12 MB. Upload the PDF separately.';
+  Astro.response.status = 422;
+}
+const [pdf, image] = await Promise.all([
+  getMedia(db, issue.pdfId),
+  issue.backgroundId ? getMedia(db, issue.backgroundId) : null,
+]);
+if (!pdf) return Astro.redirect('/admin/print');
+const colors = {
+  '#181716': 'Charcoal',
+  '#ffffff': 'White',
+  '#eeeae3': 'Paper',
+  '#ffe400': 'Yellow',
+  '#213a35': 'Green',
+  '#283348': 'Navy',
+};
+const notice = doneMessage(Astro.url);
 ---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Reader settings · {issue.title}</title>
+  </head>
+  <body class="admin">
+    <main>
+      <form class="reader-settings" method="post" enctype="multipart/form-data" data-unsaved>
+        <header class="rs-bar">
+          <a href={`/admin/print?edit=${id}`}><Back />Print issues</a>
+          <span>{issue.title}</span>
+          <button type="button" class="btn btn-secondary" data-expand>Preview</button>
+          <button type="submit" class="btn btn-primary">Save changes</button>
+        </header>
+        <div class="rs-fields">
+          <h1>Reader settings</h1>
+          {error && <p class="field-error" role="alert">{error}</p>}
+          {notice && !error && <p role="status">{notice}</p>}
+          <div>
+            <h2>Publication PDF</h2>
+            <input type="hidden" name="pages" value={issue.pages ?? ''} />
+            <PdfUpload id="r-pdf" current={pdf} preview pages={issue.pages} />
+            <p hidden data-pdf-waiting>Waiting for the upload to finish.</p>
+          </div>
+          <div>
+            <h2>Background</h2>
+            <div class="rs-colors">
+              {Object.entries(colors).map(([code,label])=><button type="button" aria-label={label} title={label} data-color-choice={code} aria-pressed={code===issue.backgroundColor.toLowerCase()}><Check /></button>)}
+              <label>Custom<input class="visually-hidden" type="color" name="backgroundColor" value={issue.backgroundColor.toLowerCase()} /></label>
+            </div>
+            <label class="rs-file">
+              <UploadImage /><span data-file-label>{image?'Change background image':'Upload background image'}</span>
+              <input type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp,image/gif" name="background" data-file />
+            </label>
+            {image && <label class="rs-remove"><input type="checkbox" name="remove_background" />Remove background image</label>}
+          </div>
+          <fieldset>
+            <legend>Page turn</legend>
+            <div class="rs-options">
+              {PAGE_TURNS.map(choice=><label><input type="radio" class="visually-hidden" name="pageTurn" checked={choice===(PAGE_TURNS.includes(issue.pageTurn) ? issue.pageTurn : 'flip')} value={choice} />{choice}</label>)}
+            </div>
+          </fieldset>
+          <div>
+            <h2>Music <span>Optional</span></h2>
+            {issue.audioKey && <>
+              <p>{uploadName(issue.audioKey)}</p>
+              <audio controls preload="none" src={mediaUrl(issue.audioKey)}></audio>
+            </>}
+            <label class="rs-file">
+              <UploadImage /><span data-file-label>{issue.audioKey?'Change audio':'Upload audio'}</span>
+              <input type="file" class="visually-hidden" accept=".mp3,.wav,audio/mpeg,audio/wav" name="audio" data-file />
+            </label>
+            {issue.audioKey && <label class="rs-remove"><input type="checkbox" name="remove_audio" />Remove soundtrack</label>}
+            <p>One MP3 or WAV up to 12 MB for this issue. Readers choose when to play it.</p>
+          </div>
+          <div class="rs-hint">
+            <strong>Page size follows the PDF automatically.</strong>
+            <p>Each page keeps its own proportions and rotation.</p>
+          </div>
+        </div>
+        <div class="rs-preview">
+          <div class="rs-preview-head"><h2>Preview</h2>
+            <div class="rs-options">
+              <button type="button" data-desktop aria-pressed="true">Desktop</button>
+              <button type="button" data-phone aria-pressed="false">Phone</button>
+            </div>
+          </div>
+          <div class="rs-book">
+            <Reader preview {...issue} pdfKey={pdf.key} backgroundKey={image?.key ?? null} />
+          </div>
+          <button type="button" class="link-button" data-choose>Choose a page to preview</button>
+        </div>
+      </form>
+    </main>
+    <script>
+      import '../../../scripts/admin';
+      import '../../../scripts/admin-print';
+      import '../../../scripts/reader/settings';
+    </script>
+  </body>
+</html>

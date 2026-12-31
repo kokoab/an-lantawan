@@ -6,7 +6,6 @@
  */
 import UploadIcon from '../../assets/icons/admin/upload.svg';
 import { uploadName } from '../../core/media';
-import { formatBytes } from '../../lib/format';
 
 interface Props {
   id: string;
@@ -14,27 +13,30 @@ interface Props {
   /** A PDF already uploaded for this form, when the form comes back with something to fix. */
   uploaded?: { id: number; key: string; bytes: number } | null;
   error?: string;
+  preview?: boolean;
+  pages?: number | null;
 }
-const { id, current, uploaded = null, error } = Astro.props;
+const { id, current, uploaded = null, error, preview, pages } = Astro.props;
 const shown = uploaded ?? current;
 ---
 
 <div class="pdf-upload" data-pdf-upload>
   <input type="hidden" name="pdfId" value={uploaded?.id ?? ''} data-pdf-id />
-  <input id={id} type="file" name="pdf" accept="application/pdf" class="visually-hidden" data-pdf-file />
+  <input id={id} type="file" name="pdf" accept="application/pdf" class="visually-hidden" aria-label={shown ? "Replace PDF" : "Upload PDF"} data-pdf-file />
   <label class="drop" for={id} hidden={shown !== null} data-pdf-drop>
     <UploadIcon />
     <strong>Upload the PDF</strong>
-    <span class="muted small">A PDF up to 50 MB.</span>
+    <span class="muted small">A PDF up to 80 MB.</span>
   </label>
   <div class="box" hidden={shown === null} data-pdf-box>
+    {preview && <canvas data-reader-cover aria-hidden="true"></canvas>}
     <div class="line">
       <strong data-pdf-name>{shown && uploadName(shown.key)}</strong>
       <label class="link-button" for={id} data-pdf-replace>Replace</label>
       <button class="link-button" type="button" hidden data-pdf-cancel>Cancel</button>
     </div>
-    <progress max="100" value="0" hidden data-pdf-progress></progress>
-    <span class="muted small" data-pdf-status>{shown ? `${formatBytes(shown.bytes)}${uploaded ? '. Uploaded.' : ''}` : ''}</span>
+    <progress max="100" value="0" aria-label="PDF upload progress" hidden data-pdf-progress></progress>
+    <span class="muted small" role="status" data-pdf-status>{shown ? `${pages ? pages+' pages / ' : ''}${(shown.bytes/1048576).toFixed(1)} MiB${uploaded ? '. Uploaded.' : ''}` : ''}</span>
   </div>
   <p class="field-error" hidden={!error} data-pdf-error>{error}</p>
 </div>
@@ -64,6 +66,19 @@ const shown = uploaded ?? current;
     border: 1px solid var(--grey-300);
     background: var(--white);
   }
+  .box:has(canvas) {
+    display:grid;
+    grid-template-columns:54px minmax(0,1fr);
+    align-items:center;
+    gap:4px 12px;
+  }
+  .box canvas {
+    width:54px;
+    max-height:76px;
+    object-fit:contain;
+    grid-row:1 / span 3;
+  }
+  .box:has(canvas) .line {flex-wrap:wrap; gap:4px 12px;}
   .line {
     display: flex;
     justify-content: space-between;
@@ -90,10 +105,13 @@ const shown = uploaded ?? current;
     background: var(--grey-100);
   }
   progress::-webkit-progress-value {
-    background: #ffd400;
+    background: var(--sunrise-hover);
   }
   progress::-moz-progress-bar {
-    background: #ffd400;
+    background: var(--sunrise-hover);
+  }
+  .drop:hover, .pdf-upload:has(input[type='file']:focus-visible) :is(.drop, .box) {
+    border-color: var(--ink);
   }
   .pdf-upload:has(input[type='file']:focus-visible) :is(.drop, .box) {
     outline: 2px solid var(--ink);

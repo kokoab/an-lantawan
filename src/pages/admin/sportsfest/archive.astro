@@ -1,0 +1,116 @@
+---
+import Field from '../../../components/admin/Field.astro';
+import {
+  ARCHIVE_ROWS,
+  ARCHIVE_TEAMS,
+  archiveRecord,
+  URUGYAS,
+} from '../../../core/sportsfest/archive';
+import { ordinal } from '../../../core/sportsfest/display';
+import { db } from '../../../db/client';
+import { archiveRows, saveArchiveRecord } from '../../../db/queries/sportsfest-archive';
+import Admin from '../../../layouts/Admin.astro';
+import { doneRedirect, editorOf, one, readForm, record } from '../../../lib/admin';
+import { eventUrl } from '../../../lib/urls';
+
+const editor = editorOf(Astro);
+const records = await archiveRows(db);
+const selected = Astro.url.searchParams.get('category');
+const item = selected ? records.find((r) => String(r.id) === selected) : records[0];
+const base = ARCHIVE_ROWS.find((row) => row.id === item?.id);
+if (!item || !base) return Astro.rewrite('/404');
+const here = `/admin/sportsfest/archive?category=${item.id}`;
+const label = (row: typeof item) =>
+  [row.event, row.category].filter(Boolean).join(', ') + (row.stale ? ' (review needed)' : '');
+const teams = ARCHIVE_TEAMS.map((value) => ({ label: value, value }));
+let revision = item.revision;
+let error = '';
+let values = {
+  places: item.places,
+  report: item.report,
+  inference: item.inference,
+  sources: item.sources,
+};
+if (Astro.request.method === 'POST') {
+  const form = await readForm(Astro.request);
+  revision = one(form, 'revision');
+  const reset = one(form, 'intent') === 'reset';
+  values = {
+    places: [1, 2, 3, 4].map((i) => one(form, `place_${i}`)),
+    report: one(form, 'report'),
+    inference: one(form, 'inference'),
+    sources: Array.from({ length: 6 }, (_, i) => ({
+      label: one(form, `label_${i}`).trim(),
+      url: one(form, `url_${i}`).trim(),
+    })).filter((s) => s.label || s.url),
+  };
+  const parsed = archiveRecord.safeParse(values);
+  if (!reset && !parsed.success) {
+    error = 'Check the places and report length. Each source needs a label and a full HTTPS link.';
+    Astro.response.status = 422;
+  } else {
+    const saved = await saveArchiveRecord(
+      db,
+      base,
+      reset ? null : (parsed.data ?? null),
+      revision,
+      editor.id,
+    );
+    if (saved) {
+      await record(editor, {
+        action: 'update',
+        entityType: 'sportsfest',
+        summary: `${reset ? 'Restored' : 'Updated'} the URUGYAS 2026 archive for ${label(item)}`,
+      });
+      return doneRedirect(Astro, here, 'saved');
+    }
+    error = 'Another editor changed this record. Copy your edits, then reload before saving again.';
+    Astro.response.status = 409;
+  }
+}
+---
+<Admin title="URUGYAS 2026 archive" section="sportsfest" back={{ label: 'Sportsfests', href: '/admin/sportsfest' }}>
+  <a slot="actions" class="btn btn-secondary" href={eventUrl(URUGYAS.year, item.slug, item.id)}>View on site</a>
+  <div class="columns main-side">
+    <form class="panel form" method="post" action={here}>
+      <h2>{label(item)}</h2>
+      <input type="hidden" name="revision" value={revision} />
+      {item.stale && <p class="admin-error-summary" role="alert">New source material affects a field you edited. Compare your changes with the source record before saving.</p>}
+      {item.edited && <details>
+        <summary>View source record</summary>
+        <p>{base.places.map((v, i) => `${ordinal(i+1)} ${v || 'unconfirmed'}`).join(', ')}</p>
+        <p>{base.report}</p>
+        {base.inference && <p>{base.inference}</p>}
+        <ul>{base.sources.map(s => <li><a href={s.url}>{s.label}</a></li>)}</ul>
+      </details>}
+      <p class="panel-note">Use the published order of finish. Leave uncertain places blank. These records are separate from the SSC’s official medal totals.</p>
+      {error && <p class="admin-error-summary" role="alert">{error}</p>}
+      <div class="row two">
+        {values.places.map((value, i) =>
+          <Field name={`place_${i + 1}`} type="select" options={teams} label={`${ordinal(i + 1)} place`} empty="Unconfirmed" value={value} />
+        )}
+      </div>
+      <Field name="report" label="Confirmed details" type="textarea" maxlength={1000} value={values.report} />
+      <Field name="inference" label="Research notes (optional)" type="textarea" maxlength={500} hint="For editors only. Keep conditional conclusions separate from confirmed details." value={values.inference} />
+      <fieldset>
+        <legend>Sources</legend>
+        <p class="hint">Include at least one source. Clear both fields to remove a link.</p>
+        {Array.from({ length: Math.min(6, values.sources.length + 1) }, (_, i) => (
+          <div class="row two">
+            <Field name={`label_${i}`} label={`Source ${i+1} label`} maxlength={100} value={values.sources[i]?.label} />
+            <Field name={`url_${i}`} label={`Source ${i+1} link`} type="url" maxlength={500} value={values.sources[i]?.url} />
+          </div>
+        ))}
+      </fieldset>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit">Save record</button>
+        {item.edited && <button type="submit" class="btn btn-secondary" name="intent" value="reset" formnovalidate
+          data-confirm={`Restore the source record for ${label(item)}? This removes the saved corrections.`}>Restore source record</button>}
+      </div>
+    </form>
+    <form class="panel form" method="get">
+      <Field name="category" label="Event or category" type="select" value={item.id} options={records.map(r => ({ label: label(r), value: r.id }))} />
+      <div class="form-actions"><button class="btn btn-secondary" type="submit">Open record</button></div>
+    </form>
+  </div>
+</Admin>
