@@ -207,6 +207,11 @@ export function leaf(
   ctx.clip(flap);
   print(true);
 
+  // Keep the full reflection through mid-turn. As the sheet flattens, let
+  // the binding take over without dimming the print or the cast shadow.
+  const remaining = Math.min(1, (1 - shape.progress) / 0.4);
+  ctx.save();
+  ctx.globalAlpha *= remaining * remaining * (3 - 2 * remaining);
   const light = ctx.createLinearGradient(-arc * 2.4, 0, rim, 0);
   light.addColorStop(0, 'rgba(0,0,0,0)');
   light.addColorStop(0.57, 'rgba(0,0,0,.16)');
@@ -214,6 +219,7 @@ export function leaf(
   light.addColorStop(1, 'rgba(0,0,0,.18)');
   ctx.fillStyle = light;
   ctx.fill(flap);
+  ctx.restore();
   if (back && reverseShade) {
     ctx.scale(-1, 1);
     ctx.translate(-crease, 0);

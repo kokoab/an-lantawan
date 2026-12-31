@@ -384,3 +384,23 @@ it.each([
       expect(Math.abs(y - samples[0] - slope * i)).toBeLessThan(1.5);
   },
 );
+
+it.each([1, -1])(
+  'keeps the midturn contrast and fades the moving band on landing (%i)',
+  (direction) => {
+    const from = [page(8), page(9)];
+    const next = direction > 0 ? [page(10), page(11)] : [page(6), page(7)];
+    // Sample white paper on the moving face, excluding the rim and its cast shadow.
+    function darkest(progress: number, start: number, end: number) {
+      const pixel = render(from, 12, { direction, progress, next, lift: 0 });
+      let minimum = 255;
+      for (let x = start; x <= end; x++) {
+        minimum = Math.min(minimum, pixel(direction > 0 ? 250 + x : 249 - x));
+      }
+      return minimum;
+    }
+    expect(darkest(0.5, 60, 80)).toBeLessThan(220);
+    expect(darkest(0.87, 6, 16)).toBeGreaterThanOrEqual(241);
+    expect(darkest(0.93, 3, 8)).toBeGreaterThanOrEqual(248);
+  },
+);
