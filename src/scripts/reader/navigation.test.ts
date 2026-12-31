@@ -175,6 +175,27 @@ async function mounted() {
   return fixture;
 }
 
+it.each([
+  [393, 578, 3, 3],
+  [393, 578, 4, 3],
+  [390, 740, 2, 2],
+  [1200, 800, 3, 2],
+  [750, 1280, 3, 2.5],
+])(
+  'fits a %i × %i reader at device density %i within the canvas budget',
+  async (width, height, dpr, ratio) => {
+    vi.useFakeTimers();
+    const { element } = reader();
+    element.clientWidth = width;
+    element.clientHeight = height;
+    vi.stubGlobal('devicePixelRatio', dpr);
+    await import('./index');
+    await vi.advanceTimersByTimeAsync(0);
+    expect([element.width, element.height]).toEqual([width * ratio, height * ratio]);
+    expect(rasterize.mock.calls[0][3]).toBe(ratio);
+  },
+);
+
 it('keeps fit and the warmed spread while sharpening only visible pixels, even on a pan', async () => {
   const { key, render, element } = await mounted();
   render.mockImplementation(() => ({ promise: Promise.resolve(), cancel() {} }));

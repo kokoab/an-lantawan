@@ -275,12 +275,11 @@ function mount(root: HTMLElement) {
   };
   const singlePage = (width: number) =>
     preview ? root.classList.contains('phone') || width < 480 : width < 768;
-  // Only raise the backing-store budget while reading a magnified desktop crop.
-  // Turns and phones keep their smaller memory budget.
+  // Let single pages use a phone's native 3× density without raising the pixel budget.
   const surfaceRatio = (zoomed: boolean) => {
     const { width, height, dpr } = size;
     const budget = sideTools && zoomed ? 9_600_000 : 6_000_000;
-    return Math.min(dpr, 2, Math.sqrt(budget / (width * height)));
+    return Math.min(dpr, single ? 3 : 2, Math.sqrt(budget / (width * height)));
   };
   const sizeSurface = () => {
     const { width, height } = size;
