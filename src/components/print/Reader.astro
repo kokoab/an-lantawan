@@ -2,7 +2,6 @@
 import Download from '../../assets/icons/admin/download.svg';
 import Plus from '../../assets/icons/admin/plus.svg';
 import Back from '../../assets/icons/reader/BackToPrint.svg';
-import Browse from '../../assets/icons/reader/BrowsePages.svg';
 import Zoom from '../../assets/icons/reader/Magnify.svg';
 import Music from '../../assets/icons/reader/Music.svg';
 import Next from '../../assets/icons/reader/Next.svg';
@@ -33,16 +32,18 @@ const pdf = mediaUrl(pdfKey);
 ---
 <section class:list={['reader',{preview}]} data-reader data-boxes={Astro.props.boxes && JSON.stringify(Astro.props.boxes)} data-effect={pageTurn} data-color={backgroundColor} data-url={pdf} aria-label={title}>
   <header>
-    {!preview && <a href="/print" class="reader-back" aria-label="Back to all print issues"><Back /><span>{siteName}</span></a>}
+    {!preview && <a href="/print" class="reader-back" title={`Back to ${siteName} print issues`} aria-label="Back to all print issues"><Back /></a>}
     {preview ? <span class="reader-title">{title}</span> : <h1 class="reader-title">{title}</h1>}
-    <button type="button" data-sound title="Mute page turns" aria-label="Page-turn sound" aria-pressed="true"><Sound /><Muted /></button>
-    {audioKey && <>
-      <audio loop preload="none" src={mediaUrl(audioKey)}></audio>
-      <button type="button" data-music title="Play music" aria-label="Play music" aria-pressed="false"><Music /><span>Music off</span></button>
-    </>}
-    {!preview && <button type="button" data-copy-page disabled title="Copy page link" aria-label="Copy page link"><Link /></button>}
-    <a href={pdf} class="reader-download" title="Download PDF" aria-label="Download PDF" download><Download /></a>
-    <button type="button" data-fullscreen title="Read full screen" aria-label="Read full screen" hidden><Full /></button>
+    <div class="reader-tools">
+      <button type="button" data-sound title="Mute page turns" aria-label="Page-turn sound" aria-pressed="true"><Sound /><Muted /></button>
+      {audioKey && <>
+        <audio loop preload="none" src={mediaUrl(audioKey)}></audio>
+        <button type="button" data-music title="Play music" aria-label="Play music" aria-pressed="false"><Music /><span>Music off</span></button>
+      </>}
+      {!preview && <button type="button" data-copy-page disabled title="Copy page link" aria-label="Copy page link"><Link /></button>}
+      <a href={pdf} class="reader-download" title="Download PDF" aria-label="Download PDF" download><Download /></a>
+      <button type="button" data-fullscreen title="Read full screen" aria-label="Read full screen" hidden><Full /></button>
+    </div>
   </header>
   <div class="reader-stage">
     <img class="reader-background" src={backgroundKey ? mediaUrl(backgroundKey) : undefined} alt="" hidden={!backgroundKey} />
@@ -57,7 +58,6 @@ const pdf = mediaUrl(pdfKey);
   </div>
   <footer>
     <progress aria-label="Reading progress" value="0" max="1"></progress>
-    <button type="button" data-browse title="Browse pages and PDF options" aria-label="Browse pages and PDF options"><Browse /><span>Pages</span></button>
     <div class="reader-paging">
       <button type="button" data-prev disabled aria-label="Previous page" title="Previous page"><Prev /></button>
       <button type="button" data-browse aria-label="Go to page" title="Go to page"><span data-count aria-live="polite">…</span></button>

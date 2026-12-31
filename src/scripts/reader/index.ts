@@ -278,10 +278,13 @@ function mount(root: HTMLElement) {
     size = { width, height, dpr: devicePixelRatio };
     single = singlePage(width);
     select(selected);
-    const inset = single ? 13 : preview ? width * 0.08 : Math.min(120, width * 0.09);
+    // Floating tools occupy the side margins only on roomy screens.
+    const gutter = Number.parseFloat(getComputedStyle(root).getPropertyValue('--reader-gutter'));
+    const inset = preview ? (single ? 13 : width * 0.08) : gutter || 8;
+    const vertical = preview ? (single ? 12 : 30) : Math.min(32, height * 0.03);
     area = {
       width: Math.max(1, width - 2 * inset),
-      height: Math.max(1, height - 2 * (single ? 12 : preview ? 30 : Math.min(33, height * 0.07))),
+      height: Math.max(1, height - 2 * vertical),
     };
     const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(6_000_000 / (width * height)));
     density = Math.max(1.5, ratio);
