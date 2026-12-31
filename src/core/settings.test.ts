@@ -37,6 +37,14 @@ describe('settings registry', () => {
 });
 
 describe('readSetting', () => {
+  it('keeps the About contact link off until explicitly enabled', () => {
+    const key = 'about.show_sumat';
+    expect(settingDefaults(key)[key]).toBe(false);
+    expect(read(key, {})).toEqual({ ok: true, value: false });
+    expect(read(key, { [key]: 'on' })).toEqual({ ok: true, value: true });
+    expect(read(key, { [key]: 'false' }).ok).toBe(false);
+  });
+
   it('trims text and limits its length', () => {
     expect(read('site.tagline', { 'site.tagline': '  Hello  ' })).toEqual({
       ok: true,

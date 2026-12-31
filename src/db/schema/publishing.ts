@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   type AnySQLiteColumn,
   index,
@@ -13,21 +14,25 @@ import { editors } from './site';
 import { sumatMessages } from './sumat';
 
 /** Anyone credited on the site: writers, photographers, artists, staff. Includes alumni. */
-export const people = sqliteTable('people', {
-  id: id(),
-  name: text('name').notNull(),
-  slug: text('slug').notNull().unique(),
-  bio: text('bio'),
-  photoId: integer('photo_id').references((): AnySQLiteColumn => media.id, {
-    onDelete: 'set null',
-  }),
-  /** Shown on “Who’s editing?” after signing in with the publication account. */
-  canEdit: integer('can_edit', { mode: 'boolean' }).notNull().default(false),
-  /** Bylines link to /people/<slug>. Off for people without stories, like advisers. */
-  hasProfile: integer('has_profile', { mode: 'boolean' }).notNull().default(true),
-  createdAt: createdAt(),
-  archivedAt: archivedAt(),
-});
+export const people = sqliteTable(
+  'people',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    slug: text('slug').notNull().unique(),
+    bio: text('bio'),
+    photoId: integer('photo_id').references((): AnySQLiteColumn => media.id, {
+      onDelete: 'set null',
+    }),
+    /** Shown on “Who’s editing?” after signing in with the publication account. */
+    canEdit: integer('can_edit', { mode: 'boolean' }).notNull().default(false),
+    /** Bylines link to /people/<slug>. Off for people without stories, like advisers. */
+    hasProfile: integer('has_profile', { mode: 'boolean' }).notNull().default(true),
+    createdAt: createdAt(),
+    archivedAt: archivedAt(),
+  },
+  (t) => [index('people_name').on(sql`lower(${t.name})`)],
+);
 
 /** One row per position held in a school year. The editorial board page reads these. */
 export const staffTerms = sqliteTable(
@@ -109,6 +114,10 @@ export const stories = sqliteTable(
     sectionId: integer('section_id')
       .notNull()
       .references(() => sections.id, { onDelete: 'restrict' }),
+    /** The editor submits the revision it loaded. Every accepted edit increments it. */
+    revision: integer('revision').notNull().default(1),
+    /** Stable across retries of the first save. Imported stories have no key. */
+    creationKey: text('creation_key'),
     kind: text('kind', { enum: STORY_KINDS }).notNull().default('article'),
     status: text('status', { enum: STORY_STATUSES }).notNull().default('draft'),
     title: text('title').notNull(),
@@ -143,10 +152,17 @@ export const stories = sqliteTable(
     wpId: integer('wp_id').unique(),
   },
   (t) => [
+    uniqueIndex('stories_creation_key').on(t.creationKey),
+    index('stories_edit_order').on(t.updatedAt, t.id),
     oneOf('stories_kind', t.kind, STORY_KINDS),
     oneOf('stories_status', t.status, STORY_STATUSES),
     index('stories_feed').on(t.status, t.publishedAt),
-    index('stories_section_feed').on(t.sectionId, t.status, t.publishedAt),
+    /** Section pages read one section newest first; status is last so the live filter reads it from the index. */
+    index('stories_section_feed').on(t.sectionId, t.publishedAt, t.id, t.status),
+    /** The public feed sorts by publication time; the id breaks ties so paging is stable. */
+    index('stories_published_order').on(t.publishedAt, t.id),
+    /** Letters, explainers and other kind pages filter by kind, then sort the same way. */
+    index('stories_kind_feed').on(t.kind, t.publishedAt, t.id),
   ],
 );
 
@@ -228,6 +244,7 @@ export const storyVersions = sqliteTable(
   (t) => [index('story_versions_story').on(t.storyId, t.savedAt)],
 );
 
+export const PAGE_TURNS = ['flip', 'slide', 'fade'] as const;
 export const ISSUE_KINDS = ['newsletter', 'special'] as const;
 
 /** Print issues: newsletters and special publications, as PDFs. */
@@ -246,9 +263,17 @@ export const issues = sqliteTable(
       .notNull()
       .references(() => media.id, { onDelete: 'restrict' }),
     coverId: integer('cover_id').references(() => media.id, { onDelete: 'set null' }),
+    backgroundColor: text('background_color').notNull().default('#181716'),
+    backgroundId: integer('background_id').references(() => media.id, { onDelete: 'restrict' }),
+    pageTurn: text('page_turn', { enum: PAGE_TURNS }).notNull().default('flip'),
+    /** A soundtrack belongs to one issue. Editors cannot attach a URL or reuse a library item. */
+    audioKey: text('audio_key'),
     archivedAt: archivedAt(),
   },
-  (t) => [oneOf('issues_kind', t.kind, ISSUE_KINDS)],
+  (t) => [
+    oneOf('issues_kind', t.kind, ISSUE_KINDS),
+    uniqueIndex('issues_audio_key').on(t.audioKey),
+  ],
 );
 
 /** Who has a story open right now, so others see “Ana Reyes is also editing”. */

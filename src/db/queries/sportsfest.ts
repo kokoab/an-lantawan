@@ -1,4 +1,23 @@
-import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
+import {
+  ARCHIVES,
+  archiveForYear,
+  historicalTribus,
+  latestArchive,
+  publishedStandings,
+} from '../../core/sportsfest/archive';
 import { categoryLabel, shownCategory } from '../../core/sportsfest/display';
 import { type Medal, medalTally } from '../../core/sportsfest/tally';
 import type { Db } from '../client';
@@ -40,9 +59,22 @@ export async function getSportsfest(db: Db, year?: number) {
   const [sf] = await db
     .select()
     .from(sportsfests)
-    .where(year ? eq(sportsfests.year, year) : undefined)
+    .where(year !== undefined ? eq(sportsfests.year, year) : undefined)
     .orderBy(desc(sportsfests.year))
     .limit(1);
+  const archive = year === undefined ? latestArchive(sf?.year) : archiveForYear(year);
+  if (archive) {
+    const teams = await db
+      .select(tribuColumns)
+      .from(tribus)
+      .leftJoin(media, eq(media.id, tribus.logoId));
+    return {
+      ...archive,
+      id: sf?.year === archive.year ? sf.id : -archive.year,
+      tribus: historicalTribus(teams),
+      archived: true,
+    };
+  }
   if (!sf) return null;
   const teams: TribuInfo[] = await db
     .select(tribuColumns)
@@ -51,13 +83,20 @@ export async function getSportsfest(db: Db, year?: number) {
     .leftJoin(media, eq(media.id, tribus.logoId))
     .where(eq(sportsfestTribus.sportsfestId, sf.id))
     .orderBy(tribus.sort, tribus.name);
-  return { ...sf, tribus: teams };
+  return { ...sf, tribus: teams, archived: false };
 }
 
 export type Sportsfest = NonNullable<Awaited<ReturnType<typeof getSportsfest>>>;
 
 export async function listSportsfests(db: Db) {
-  return db.select().from(sportsfests).orderBy(desc(sportsfests.year));
+  const rows = await db.select().from(sportsfests).orderBy(desc(sportsfests.year));
+  return [
+    ...rows.filter((row) => !archiveForYear(row.year)),
+    ...ARCHIVES.map((archive) => ({
+      ...archive,
+      id: rows.find((r) => r.year === archive.year)?.id ?? -archive.year,
+    })),
+  ].sort((a, b) => b.year - a.year);
 }
 
 /** Every medal (places 1 to 3) of a Sportsfest, with the category it came from. */
@@ -82,8 +121,9 @@ async function listPlacements(db: Db, sportsfestId: number) {
     );
 }
 
-/** The medal tally of a Sportsfest, computed from results and never stored. */
+/** Historical standings come from the SSC. Live tallies always use the placement ledger. */
 export async function getTally(db: Db, sf: Sportsfest) {
+  if (sf.archived) return publishedStandings(sf.tribus);
   const medals = await listPlacements(db, sf.id);
   const rows = medalTally(
     sf.tribus.map((t) => t.id),
@@ -193,8 +233,11 @@ export async function getEvent(db: Db, sportsfestId: number, slug: string, categ
       .orderBy(placements.place),
     db.select().from(stages).where(eq(stages.categoryId, category.id)).orderBy(stages.sort),
   ]);
-  const stageIds = stageRows.map((s) => s.id);
-  const [matchRows, entries] = stageIds.length
+  const stageIds = db
+    .select({ id: stages.id })
+    .from(stages)
+    .where(eq(stages.categoryId, category.id));
+  const [matchRows, entries, sets] = stageRows.length
     ? await Promise.all([
         db
           .select()
@@ -202,20 +245,21 @@ export async function getEvent(db: Db, sportsfestId: number, slug: string, categ
           .where(inArray(matches.stageId, stageIds))
           .orderBy(matches.round, matches.position),
         db.select().from(stageEntries).where(inArray(stageEntries.stageId, stageIds)),
+        db
+          .select(getTableColumns(matchSets))
+          .from(matchSets)
+          .innerJoin(matches, eq(matches.id, matchSets.matchId))
+          .innerJoin(stages, eq(stages.id, matches.stageId))
+          .where(eq(stages.categoryId, category.id))
+          .orderBy(matchSets.n),
       ])
-    : [[], []];
-  const sets = matchRows.length
-    ? await db
-        .select()
-        .from(matchSets)
-        .where(
-          inArray(
-            matchSets.matchId,
-            matchRows.map((m) => m.id),
-          ),
-        )
-        .orderBy(matchSets.n)
-    : [];
+    : [[], [], []];
+  const setsByMatch = new Map<number, typeof sets>();
+  for (const set of sets) {
+    const bucket = setsByMatch.get(set.matchId);
+    if (bucket) bucket.push(set);
+    else setsByMatch.set(set.matchId, [set]);
+  }
   return {
     event,
     categories: cats,
@@ -226,7 +270,7 @@ export async function getEvent(db: Db, sportsfestId: number, slug: string, categ
       tribuIds: entries.filter((e) => e.stageId === s.id).map((e) => e.tribuId),
       matches: matchRows
         .filter((m) => m.stageId === s.id)
-        .map((m) => ({ ...m, sets: sets.filter((x) => x.matchId === m.id) })),
+        .map((m) => ({ ...m, sets: setsByMatch.get(m.id) ?? [] })),
     })),
   };
 }

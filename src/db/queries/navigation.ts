@@ -1,4 +1,5 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
+import { latestArchive } from '../../core/sportsfest/archive';
 import type { Db } from '../client';
 import { MENU_GROUPS, menuItems, sections, sportsfests } from '../schema';
 
@@ -40,5 +41,5 @@ export async function getCurrentSportsfest(db: Db) {
     .from(sportsfests)
     .orderBy(desc(sportsfests.year))
     .limit(1);
-  return row ?? null;
+  return latestArchive(row?.year) ?? row ?? null;
 }

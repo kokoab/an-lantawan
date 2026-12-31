@@ -1,6 +1,6 @@
-import { and, count, desc, eq, inArray, isNull, notInArray, type SQL, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import type { Db } from '../client';
-import { media, people, sections, stories, storyAuthors } from '../schema';
+import { media, people, sections, stories, storyAuthors, storyTags, tags } from '../schema';
 import { liveStory } from './live';
 
 /** What a story card or list item needs. */
@@ -67,19 +67,59 @@ function toSummary(r: SummaryRow): StorySummary {
 
 const published = liveStory;
 
+/** Newest first. The ID breaks ties, so a page never repeats or skips a story. */
+const newestFirst = [desc(stories.publishedAt), desc(stories.id)] as const;
+
+/**
+ * The select behind every story card and list. Sections are LEFT JOINed on purpose: every
+ * story has one, so the rows are the same as with an inner join, but SQLite never moves a
+ * left-joined table in front of the one it joins to. That keeps `stories` as the outer loop,
+ * walking its date index and stopping at the limit. With an inner join SQLite starts from
+ * the handful of sections and reads and sorts every live story.
+ */
+function selectSummaries(db: Db) {
+  return db
+    .select(summaryColumns)
+    .from(stories)
+    .leftJoin(sections, eq(sections.id, stories.sectionId))
+    .leftJoin(media, eq(media.id, stories.coverId));
+}
+
+/**
+ * The WHERE for stories that meet `conditions` and sit in any of these sections (no sections
+ * means all of them). A family of sections is matched by taking each one's newest `take`
+ * stories from its index and joining them, so a section with thousands of stories is
+ * never read whole and sorted. `conditions` go inside each section's list, so the newest
+ * ones it keeps are ones the page can use.
+ */
+function whereInSections(sectionIds: number[], take: number, conditions: SQL | undefined) {
+  if (sectionIds.length === 0) return conditions;
+  if (sectionIds.length === 1) return and(conditions, eq(stories.sectionId, sectionIds[0]));
+  const newestIn = (sectionId: number) =>
+    sql`SELECT id FROM (SELECT ${stories.id} AS id FROM ${stories} WHERE ${and(conditions, eq(stories.sectionId, sectionId))} ORDER BY ${stories.publishedAt} DESC, ${stories.id} DESC LIMIT ${take})`;
+  return sql`${stories.id} IN (${sql.join(sectionIds.map(newestIn), sql` UNION ALL `)})`;
+}
+
 /** A section and the IDs of its subsections, or null if there is no such live section. */
 export async function getSection(db: Db, slug: string) {
-  const [section] = await db
+  const rows = await db
     .select()
     .from(sections)
-    .where(and(eq(sections.slug, slug), isNull(sections.archivedAt)))
-    .limit(1);
-  if (!section) return null;
-  const children = await db
-    .select({ id: sections.id, name: sections.name, slug: sections.slug })
-    .from(sections)
-    .where(and(eq(sections.parentId, section.id), isNull(sections.archivedAt)))
+    .where(
+      and(
+        isNull(sections.archivedAt),
+        or(
+          eq(sections.slug, slug),
+          eq(sections.parentId, sql`(SELECT id FROM sections WHERE slug = ${slug})`),
+        ),
+      ),
+    )
     .orderBy(sections.sort);
+  const section = rows.find((r) => r.slug === slug);
+  if (!section) return null;
+  const children = rows
+    .filter((r) => r.parentId === section.id)
+    .map((r) => ({ id: r.id, name: r.name, slug: r.slug }));
   return { ...section, children };
 }
 
@@ -105,26 +145,28 @@ export async function listStories(
     perPage,
   }: { sectionIds: number[]; kind?: StorySummary['kind']; page: number; perPage: number },
 ) {
-  const where = and(
-    published,
-    sectionIds.length ? inArray(stories.sectionId, sectionIds) : undefined,
-    kind ? eq(stories.kind, kind) : undefined,
-  );
-
-  const [{ total }] = await db.select({ total: count() }).from(stories).where(where);
+  const isKind = kind ? eq(stories.kind, kind) : undefined;
   const leadCount = 1;
   const offset = page === 1 ? 0 : leadCount + (page - 1) * perPage;
   const limit = page === 1 ? leadCount + perPage : perPage;
 
-  const rows = await db
-    .select(summaryColumns)
-    .from(stories)
-    .innerJoin(sections, eq(sections.id, stories.sectionId))
-    .leftJoin(media, eq(media.id, stories.coverId))
-    .where(where)
-    .orderBy(desc(stories.publishedAt), desc(stories.id))
-    .limit(limit)
-    .offset(offset);
+  const [[{ total }], rows] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(stories)
+      .where(
+        and(
+          published,
+          isKind,
+          sectionIds.length ? inArray(stories.sectionId, sectionIds) : undefined,
+        ),
+      ),
+    selectSummaries(db)
+      .where(whereInSections(sectionIds, offset + limit, and(published, isKind)))
+      .orderBy(...newestFirst)
+      .limit(limit)
+      .offset(offset),
+  ]);
 
   const items = rows.map(toSummary);
   const pages = Math.max(1, Math.ceil(Math.max(0, total - leadCount) / perPage));
@@ -136,31 +178,23 @@ export async function listStories(
   };
 }
 
-/** The newest published stories from every section. */
-export async function listLatest(db: Db, limit: number) {
-  const rows = await db
-    .select(summaryColumns)
-    .from(stories)
-    .innerJoin(sections, eq(sections.id, stories.sectionId))
-    .leftJoin(media, eq(media.id, stories.coverId))
-    .where(published)
-    .orderBy(desc(stories.publishedAt), desc(stories.id))
-    .limit(limit);
-  return rows.map(toSummary);
-}
-
-/** Newest published stories matching `where`, skipping the IDs already shown on the page. */
+/**
+ * Newest published stories matching `where`, in `sectionIds` if given (a section and its
+ * subsections), skipping the IDs already shown on the page.
+ */
 export async function listNewest(
   db: Db,
-  { where, exclude = [], limit }: { where?: SQL; exclude?: number[]; limit: number },
+  {
+    where,
+    sectionIds = [],
+    exclude = [],
+    limit,
+  }: { where?: SQL; sectionIds?: number[]; exclude?: number[]; limit: number },
 ) {
-  const rows = await db
-    .select(summaryColumns)
-    .from(stories)
-    .innerJoin(sections, eq(sections.id, stories.sectionId))
-    .leftJoin(media, eq(media.id, stories.coverId))
-    .where(and(published, where, exclude.length ? notInArray(stories.id, exclude) : undefined))
-    .orderBy(desc(stories.publishedAt), desc(stories.id))
+  const notShown = exclude.length ? notInArray(stories.id, exclude) : undefined;
+  const rows = await selectSummaries(db)
+    .where(whereInSections(sectionIds, limit, and(published, where, notShown)))
+    .orderBy(...newestFirst)
     .limit(limit);
   return rows.map(toSummary);
 }
@@ -191,17 +225,24 @@ export async function listWriters(db: Db, storyIds: number[]) {
   return out;
 }
 
-/** A story's body, for reading time and the article page. */
+/** Only read published body text for reading time and lead excerpts. */
 export async function getBody(db: Db, id: number) {
   const [row] = await db
     .select({ body: stories.body })
     .from(stories)
-    .where(eq(stories.id, id))
+    .where(and(eq(stories.id, id), liveStory))
     .limit(1);
   return row?.body ?? null;
 }
 
-/** Published stories matching a full-text query, best matches first. */
+/** The full-text index joined to stories by row ID, so every match is ranked once. */
+const ftsJoin = sql`stories_fts`;
+const ftsRowIsStory = sql`stories_fts.rowid = ${stories.id}`;
+
+/**
+ * Published stories matching a full-text query, best matches first, then newest. One join
+ * ranks each match once; a rank looked up per row took seconds at 10,000 stories.
+ */
 export async function searchStories(
   db: Db,
   {
@@ -211,22 +252,20 @@ export async function searchStories(
     perPage,
   }: { fts: string; sectionIds: number[]; page: number; perPage: number },
 ) {
-  const inSection = sectionIds.length ? inArray(stories.sectionId, sectionIds) : undefined;
-  const match = sql`${stories.id} IN (SELECT rowid FROM stories_fts WHERE stories_fts MATCH ${fts})`;
-  const where = and(published, match, inSection);
-  const [{ total }] = await db.select({ total: count() }).from(stories).where(where);
-  const rows = await db
-    .select(summaryColumns)
-    .from(stories)
-    .innerJoin(sections, eq(sections.id, stories.sectionId))
-    .leftJoin(media, eq(media.id, stories.coverId))
-    .where(where)
-    .orderBy(
-      sql`(SELECT rank FROM stories_fts WHERE stories_fts.rowid = ${stories.id} AND stories_fts MATCH ${fts})`,
-      desc(stories.publishedAt),
-    )
-    .limit(perPage)
-    .offset((page - 1) * perPage);
+  const where = and(
+    sql`stories_fts MATCH ${fts}`,
+    published,
+    sectionIds.length ? inArray(stories.sectionId, sectionIds) : undefined,
+  );
+  const [[{ total }], rows] = await Promise.all([
+    db.select({ total: count() }).from(stories).innerJoin(ftsJoin, ftsRowIsStory).where(where),
+    selectSummaries(db)
+      .innerJoin(ftsJoin, ftsRowIsStory)
+      .where(where)
+      .orderBy(sql`stories_fts.rank`, ...newestFirst)
+      .limit(perPage)
+      .offset((page - 1) * perPage),
+  ]);
   return { stories: rows.map(toSummary), total, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
 
@@ -238,15 +277,11 @@ export async function listStoriesBy(
 ) {
   const credited = sql`${stories.id} IN (SELECT ${storyAuthors.storyId} FROM ${storyAuthors} WHERE ${storyAuthors.personId} = ${personId})`;
   const where = and(published, credited);
-  const [{ total }] = await db.select({ total: count() }).from(stories).where(where);
-  const [rows, sectionRows, first] = await Promise.all([
-    db
-      .select(summaryColumns)
-      .from(stories)
-      .innerJoin(sections, eq(sections.id, stories.sectionId))
-      .leftJoin(media, eq(media.id, stories.coverId))
+  const [[{ total }], rows, sectionRows, first] = await Promise.all([
+    db.select({ total: count() }).from(stories).where(where),
+    selectSummaries(db)
       .where(where)
-      .orderBy(desc(stories.publishedAt), desc(stories.id))
+      .orderBy(...newestFirst)
       .limit(perPage)
       .offset((page - 1) * perPage),
     db
@@ -268,4 +303,33 @@ export async function listStoriesBy(
     sections: sectionRows.map((s) => s.name),
     firstAt: first[0]?.at ?? null,
   };
+}
+
+/** A tag by its slug, or null. */
+export async function getTagBySlug(db: Db, slug: string) {
+  const [tag] = await db
+    .select({ id: tags.id, name: tags.name, slug: tags.slug })
+    .from(tags)
+    .where(eq(tags.slug, slug))
+    .limit(1);
+  return tag ?? null;
+}
+
+/** Published stories carrying a tag, newest first. */
+export async function listStoriesByTag(
+  db: Db,
+  tagId: number,
+  { page, perPage }: { page: number; perPage: number },
+) {
+  const tagged = sql`${stories.id} IN (SELECT ${storyTags.storyId} FROM ${storyTags} WHERE ${storyTags.tagId} = ${tagId})`;
+  const where = and(published, tagged);
+  const [[{ total }], rows] = await Promise.all([
+    db.select({ total: count() }).from(stories).where(where),
+    selectSummaries(db)
+      .where(where)
+      .orderBy(...newestFirst)
+      .limit(perPage)
+      .offset((page - 1) * perPage),
+  ]);
+  return { stories: rows.map(toSummary), total, pages: Math.max(1, Math.ceil(total / perPage)) };
 }

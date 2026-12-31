@@ -1,4 +1,4 @@
-import { desc, eq, like, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, like, sql } from 'drizzle-orm';
 import { slugify } from '../../../core/slug';
 import type { Db } from '../../client';
 import { issues, media } from '../../schema';
@@ -64,5 +64,33 @@ export async function freeIssueSlug(db: Db, title: string) {
 }
 
 export async function deleteIssue(db: Db, id: number) {
-  await db.delete(issues).where(eq(issues.id, id));
+  const [removed] = await db.delete(issues).where(eq(issues.id, id)).returning();
+  return removed;
+}
+
+type Issue = typeof issues.$inferSelect;
+type ReaderFields = Pick<
+  Issue,
+  'backgroundColor' | 'pageTurn' | 'backgroundId' | 'audioKey' | 'pdfId' | 'pages'
+>;
+
+/** Never retire a soundtrack while a simultaneous settings save still refers to it. */
+export async function saveReaderFields(db: Db, original: Issue, fields: ReaderFields) {
+  const [updated] = await db
+    .update(issues)
+    .set(fields)
+    .where(
+      and(
+        eq(issues.id, original.id),
+        eq(issues.pdfId, original.pdfId),
+        eq(issues.pageTurn, original.pageTurn),
+        eq(issues.backgroundColor, original.backgroundColor),
+        original.audioKey ? eq(issues.audioKey, original.audioKey) : isNull(issues.audioKey),
+        original.backgroundId
+          ? eq(issues.backgroundId, original.backgroundId)
+          : isNull(issues.backgroundId),
+      ),
+    )
+    .returning({ id: issues.id });
+  return Boolean(updated);
 }

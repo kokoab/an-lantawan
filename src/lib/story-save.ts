@@ -1,32 +1,69 @@
 import { eq } from 'drizzle-orm';
 import { cleanDoc, docMediaIds, parseEmbedUrl } from '../core/content/validate';
+import { sameKey } from '../core/people-search';
 import { SLUG, slugify } from '../core/slug';
-import { isLive, nextState, readTags } from '../core/stories';
+import { CREDIT_ROLES, nextState, readCredits, readTags } from '../core/stories';
 import { canPublish, publishChecks } from '../core/stories-checks';
 import type { Db } from '../db/client';
-import { findOrCreatePeople } from '../db/queries/admin/staff';
+import { peopleByName, preparePeople } from '../db/queries/admin/staff';
 import {
+  type ExistingStory as Existing,
   existingMediaIds,
-  type getStoryForEdit,
+  findCreation,
+  getStoryForEdit,
   saveStory,
   setStoryState,
   storySlugTaken,
 } from '../db/queries/admin/stories';
 import type { SignedInEditor } from '../db/queries/auth';
-import { getSettings, saveSettings } from '../db/queries/settings';
+import { getSettings } from '../db/queries/settings';
 import { media, people, sections, stories } from '../db/schema';
 import { record } from './admin';
 import type { StoryPayload } from './admin-schemas';
 
 export type Saved =
-  | { ok: true; id: number; slug: string; updatedAt: number; status: string }
+  | {
+      ok: true;
+      id: number;
+      slug: string;
+      updatedAt: number;
+      status: string;
+      revision: number;
+      resolved: Array<{ id: number; name: string }>;
+    }
   | {
       ok: false;
       errors: Record<string, string>;
-      conflict?: { by: string | null; updatedAt: number };
+      conflict?: { id: number; by: string | null; revision: number; status: string };
     };
 
-type Existing = NonNullable<Awaited<ReturnType<typeof getStoryForEdit>>>;
+export async function conflict(db: Db, id: number): Promise<Extract<Saved, { ok: false }>> {
+  const [row] = await db
+    .select({ id: stories.id, revision: stories.revision, status: stories.status, by: people.name })
+    .from(stories)
+    .leftJoin(people, eq(people.id, stories.updatedByPersonId))
+    .where(eq(stories.id, id));
+  return { ok: false, errors: {}, conflict: row };
+}
+
+// A dropped response must not create a second row or acknowledge later edits.
+// The browser retries the original, frozen creation request with the same key.
+async function replay(db: Db, key: string): Promise<Saved | null> {
+  const prior = await findCreation(db, key);
+  if (!prior) return null;
+  if (prior.revision !== 1 || prior.status !== 'draft') return conflict(db, prior.id);
+  const story = await getStoryForEdit(db, prior.id);
+  const resolved = story?.credits.map((c) => ({ id: c.personId, name: c.name })) ?? [];
+  return { ok: true, ...prior, updatedAt: prior.updatedAt.getTime(), resolved };
+}
+
+const missingCover = {
+  ok: false as const,
+  errors: {
+    coverId:
+      'This cover photo is no longer in the library. Replace or remove it to save your story.',
+  },
+};
 
 const randomSlug = () => `draft-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
 
@@ -51,17 +88,16 @@ export async function saveStoryPayload(
   editor: SignedInEditor,
   existing: Existing | null,
 ): Promise<Saved> {
-  if (existing && p.baseUpdatedAt !== null && !p.force) {
-    const theirs = existing.updatedAt.getTime();
-    if (theirs > p.baseUpdatedAt + 999 && existing.updatedByPersonId !== editor.person?.id) {
-      const [by] = existing.updatedByPersonId
-        ? await db
-            .select({ name: people.name })
-            .from(people)
-            .where(eq(people.id, existing.updatedByPersonId))
-        : [];
-      return { ok: false, errors: {}, conflict: { by: by?.name ?? null, updatedAt: theirs } };
-    }
+  if (!existing) {
+    if (!p.creationKey || p.revision !== null)
+      return { ok: false, errors: { form: 'Start a new draft and try again.' } };
+    const created = await replay(db, p.creationKey);
+    if (created) return created;
+  } else if (
+    p.revision !== existing.revision ||
+    (p.intent === 'autosave' && existing.status !== 'draft')
+  ) {
+    return conflict(db, existing.id);
   }
   const errors: Record<string, string> = {};
   const body = cleanDoc(p.body);
@@ -77,9 +113,9 @@ export async function saveStoryPayload(
     .where(eq(sections.id, p.sectionId));
   if (!section) errors.sectionId = 'Choose a section from the list.';
 
-  const live = existing ? isLive(existing, new Date()) : false;
   let slug: string;
-  if (p.slugAuto && !live) slug = await freeSlug(db, slugify(p.title), existing?.id ?? null);
+  if (p.slugAuto && (!existing || existing.status === 'draft'))
+    slug = await freeSlug(db, slugify(p.title) || existing?.slug || '', existing?.id ?? null);
   else {
     slug = p.slug || existing?.slug || randomSlug();
     if (!SLUG.test(slug)) errors.slug = 'Use lowercase letters, numbers and dashes only.';
@@ -88,49 +124,93 @@ export async function saveStoryPayload(
   }
   if (Object.keys(errors).length || !body || !tags.ok || !section) return { ok: false, errors };
 
-  const credited = await findOrCreatePeople(db, [
-    ...p.credits.writer,
-    ...p.credits.photographer,
-    ...p.credits.artist,
-  ]);
-  const credits = (['writer', 'photographer', 'artist'] as const).flatMap((role) =>
-    p.credits[role].flatMap((name) => {
-      const personId = credited.get(name.trim().toLowerCase());
-      return personId ? [{ personId, role }] : [];
-    }),
-  );
-  const mediaIds = await existingMediaIds(db, docMediaIds(body));
-  const id = await saveStory(
+  const entries = CREDIT_ROLES.flatMap((role) => p.credits[role].map((c) => ({ ...c, role })));
+  const typed = entries.filter((c) => c.id === null);
+  const matched = typed.length
+    ? await peopleByName(
+        db,
+        typed.map((c) => c.name),
+      )
+    : [];
+  const byline = readCredits(entries, matched, existing?.credits);
+  if (!byline.ok) return { ok: false, errors: { credits: byline.error } };
+  const additions = await preparePeople(
     db,
-    existing
-      ? { id: existing.id, slug: existing.slug, sectionSlug: existing.sectionSlug, wasLive: live }
-      : null,
-    {
-      sectionId: p.sectionId,
-      kind: p.kind,
-      status: existing?.status ?? 'draft',
-      title: p.title,
-      slug,
-      dek: p.dek || null,
-      body,
-      coverId: p.coverId,
-      cartoonOnTop: p.cartoonOnTop,
-      writerPhoto: p.writerPhoto,
-      videoUrl: video?.url ?? null,
-      publishedAt: existing?.publishedAt ?? null,
-      credits,
-      tags: tags.tags,
-      eventIds: p.eventIds,
-      mediaIds,
-      shareTitle: p.shareTitle || null,
-      shareSummary: p.shareSummary || null,
-      personId: editor.person?.id ?? null,
-    },
-    editor.id,
-    section.slug,
+    byline.credits.filter((c) => c.personId === null).map((c) => c.name),
   );
+  const credits = byline.credits.map(({ role, personId, name }) => ({
+    role,
+    personId,
+    slug: personId === null ? additions.get(sameKey(name))?.slug : undefined,
+  }));
 
-  await setPinned(db, id, p.pinned, editor, p.title);
+  const files = docMediaIds(body);
+  if (p.coverId) files.push(p.coverId);
+  const mediaIds = await existingMediaIds(db, files);
+  if (p.coverId && !mediaIds.includes(p.coverId)) return missingCover;
+  const currentPin =
+    p.pinned === null
+      ? null
+      : await getSettings(db, { 'home.pinned_story_id': null as number | null });
+  const pinned = existing && currentPin?.['home.pinned_story_id'] === existing.id;
+  const pin = Boolean(pinned) === p.pinned ? null : currentPin;
+  let saved: Awaited<ReturnType<typeof saveStory>>;
+  try {
+    saved = await saveStory(
+      db,
+      existing,
+      {
+        sectionId: p.sectionId,
+        kind: p.kind,
+        title: p.title,
+        slug,
+        dek: p.dek || null,
+        body,
+        coverId: p.coverId,
+        cartoonOnTop: p.cartoonOnTop,
+        writerPhoto: p.writerPhoto,
+        videoUrl: video?.url ?? null,
+        credits,
+        newPeople: [...additions.values()],
+        tags: tags.tags,
+        eventIds: p.eventIds,
+        mediaIds,
+        shareTitle: p.shareTitle || null,
+        shareSummary: p.shareSummary || null,
+        personId: editor.person?.id ?? null,
+        creationKey: p.creationKey,
+        intent: p.intent,
+        pinned: pin ? p.pinned : null,
+      },
+      editor.id,
+      section.slug,
+    );
+  } catch (error) {
+    // A competing request can commit after the initial read and before our batch.
+    if (existing) {
+      const latest = await conflict(db, existing.id);
+      if (
+        latest.conflict?.revision !== existing.revision ||
+        (p.intent === 'autosave' && latest.conflict?.status !== 'draft')
+      )
+        return latest;
+    } else if (p.creationKey) {
+      const created = await replay(db, p.creationKey);
+      if (created) return created;
+    }
+    if (p.coverId && !(await existingMediaIds(db, [p.coverId])).length) return missingCover;
+    throw error;
+  }
+  const { id, status, updatedAt, revision, createdPeople } = saved;
+  if (pin) {
+    await record(editor, {
+      action: 'update',
+      entityType: 'home',
+      entityId: id,
+      summary: p.pinned ? `Pinned “${p.title}” as the top story` : `Unpinned “${p.title}”`,
+      undo: { kind: 'settings', before: pin },
+    });
+  }
   if (!existing) {
     await record(editor, {
       action: 'create',
@@ -139,34 +219,8 @@ export async function saveStoryPayload(
       summary: `Started “${p.title || 'Untitled draft'}”`,
     });
   }
-  const [saved] = await db
-    .select({ updatedAt: stories.updatedAt, status: stories.status })
-    .from(stories)
-    .where(eq(stories.id, id));
-  return { ok: true, id, slug, updatedAt: saved.updatedAt.getTime(), status: saved.status };
-}
-
-/** Pins or unpins a story as the homepage top story, logging it with an undo. */
-export async function setPinned(
-  db: Db,
-  id: number,
-  pinned: boolean,
-  editor: SignedInEditor,
-  title: string,
-) {
-  const { 'home.pinned_story_id': current } = await getSettings(db, {
-    'home.pinned_story_id': null as number | null,
-  });
-  const next = pinned ? id : current === id ? null : current;
-  if (next === current) return;
-  await saveSettings(db, { 'home.pinned_story_id': next }, editor.id);
-  await record(editor, {
-    action: 'update',
-    entityType: 'home',
-    entityId: id,
-    summary: pinned ? `Pinned “${title}” as the top story` : `Unpinned “${title}”`,
-    undo: { kind: 'settings', before: { 'home.pinned_story_id': current } },
-  });
+  const resolved = [...createdPeople, ...matched];
+  return { ok: true, id, slug, status, updatedAt: updatedAt.getTime(), revision, resolved };
 }
 
 /** The checks shown in “Before you publish”, for a saved story. */
@@ -197,7 +251,15 @@ export async function publishStory(
   if (!canPublish(checks)) return { ok: false as const, checks };
   const now = new Date();
   const next = nextState(story, 'publish', at, now);
-  await setStoryState(db, story.id, next.status, next.publishedAt);
+  const changed = await setStoryState(
+    db,
+    story.id,
+    next.status,
+    next.publishedAt,
+    story.revision,
+    editor.person?.id ?? null,
+  );
+  if (!changed) return conflict(db, story.id);
   await record(editor, {
     action: next.status === 'scheduled' ? 'schedule' : 'publish',
     entityType: 'story',
@@ -221,7 +283,15 @@ export async function changeStoryState(
   intent: 'unpublish' | 'archive' | 'restore',
 ) {
   const next = nextState(story, intent, null, new Date());
-  await setStoryState(db, story.id, next.status, next.publishedAt);
+  const changed = await setStoryState(
+    db,
+    story.id,
+    next.status,
+    next.publishedAt,
+    story.revision,
+    editor.person?.id ?? null,
+  );
+  if (!changed) return conflict(db, story.id);
   const VERB = { unpublish: 'Moved to drafts', archive: 'Archived', restore: 'Restored' };
   await record(editor, {
     action: intent,
@@ -235,4 +305,5 @@ export async function changeStoryState(
       publishedAt: story.publishedAt?.toISOString() ?? null,
     },
   });
+  return { ok: true as const, revision: changed.revision };
 }

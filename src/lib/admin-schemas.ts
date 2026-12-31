@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   checkbox,
-  date,
   email,
   hexColor,
   id,
@@ -119,7 +118,12 @@ export const printIssueForm = z.object({
   pdfId: optionalId,
 });
 
-const names = z.array(z.string().trim().max(80)).max(12);
+const credits = z.array(
+  z.object({
+    id: z.number().int().positive().nullable(),
+    name: z.string().trim().min(1).max(80),
+  }),
+);
 
 /** What the story editor sends on every save. Drafts may be unfinished; publishing checks the rest. */
 export const storyPayload = z.object({
@@ -129,20 +133,20 @@ export const storyPayload = z.object({
   slug: z.string().trim().toLowerCase().max(80),
   slugAuto: z.boolean(),
   dek: z.string().trim().max(400, 'Keep the summary under 400 characters.'),
-  credits: z.object({ writer: names, photographer: names, artist: names }),
+  credits: z.object({ writer: credits, photographer: credits, artist: credits, editor: credits }),
   body: z.unknown(),
   coverId: z.number().int().positive().nullable(),
   cartoonOnTop: z.boolean(),
   writerPhoto: z.boolean(),
   videoUrl: z.string().trim().max(500),
-  tags: z.array(z.string()).max(20),
+  tags: z.array(z.string()),
   eventIds: z.array(z.number().int().positive()).max(60),
   shareTitle: z.string().trim().max(70, 'Keep the share title to 70 characters.'),
   shareSummary: z.string().trim().max(160, 'Keep the share summary to 160 characters.'),
-  pinned: z.boolean(),
-  /** When this editor last loaded or saved the story, to notice someone else's save. */
-  baseUpdatedAt: z.number().nullable(),
-  force: z.boolean().optional(),
+  pinned: z.boolean().nullable(),
+  intent: z.enum(['autosave', 'save']),
+  revision: z.number().int().positive().nullable(),
+  creationKey: z.uuid().nullable(),
 });
 export type StoryPayload = z.infer<typeof storyPayload>;
 
@@ -156,8 +160,6 @@ export const promptForm = z.object({
 export const homeForm = z.object({
   pin: optionalId,
   pick: optionalId,
-  prompt: optionalText(300),
-  sumatBand: checkbox,
   banner: checkbox,
 });
 

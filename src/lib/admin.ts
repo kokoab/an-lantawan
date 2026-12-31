@@ -130,8 +130,4 @@ export async function record(editor: SignedInEditor, a: Omit<Activity, 'editorId
   }
 }
 
-/** A positive whole number from a route parameter, or null. */
-export const idParam = (value: string | undefined) => {
-  const n = Number(value);
-  return value && /^\d{1,9}$/.test(value) && n > 0 ? n : null;
-};
+export { idParam } from '../core/id';

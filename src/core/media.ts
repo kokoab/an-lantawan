@@ -2,7 +2,14 @@ import { slugify } from './slug';
 
 /** Upload rules: which files the admin accepts, how big, and where they're stored in R2. */
 
-export const MAX_BYTES = { image: 10 * 1024 * 1024, pdf: 50 * 1024 * 1024 } as const;
+export const MAX_BYTES = { image: 10 * 1024 * 1024, pdf: 80 * 1024 * 1024 } as const;
+
+/** FormData buffers files. Large issues use the streaming endpoint instead. */
+export const MAX_FORM_BYTES = 24 * 1024 * 1024;
+export const acceptsFileForm = (request: Request) => {
+  const length = Number(request.headers.get('Content-Length'));
+  return Number.isSafeInteger(length) && length > 0 && length <= MAX_FORM_BYTES;
+};
 
 export type MediaKind = keyof typeof MAX_BYTES;
 export interface FileType {
@@ -62,7 +69,12 @@ export function checkUpload(bytes: Uint8Array, want?: MediaKind): UploadCheck {
  * The R2 key for an upload: dated folders and a random part, so names never clash and a
  * replaced file never reuses a cached URL. The readable part comes from the file name.
  */
-export function uploadKey(fileName: string, type: FileType, now: Date, random: string) {
+export function uploadKey(
+  fileName: string,
+  type: FileType | { mime: string; ext: string },
+  now: Date,
+  random: string,
+) {
   const base = slugify(fileName.replace(/\.[a-z0-9]{2,5}$/i, '')).slice(0, 60) || 'file';
   const month = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
   return `uploads/${month}/${random}-${base}.${type.ext}`;

@@ -15,6 +15,10 @@ export interface Issue {
   pdfKey: string;
   pdfBytes: number;
   coverKey: string | null;
+  backgroundKey: string | null;
+  backgroundColor: string;
+  pageTurn: IssueRow['pageTurn'];
+  audioKey: string | null;
 }
 
 type IssueRow = typeof issues.$inferSelect;
@@ -22,7 +26,11 @@ type IssueRow = typeof issues.$inferSelect;
 /** Attaches each issue's PDF and cover files, fetched in one query. */
 async function withFiles(db: Db, rows: IssueRow[]): Promise<Issue[]> {
   const ids = [
-    ...new Set(rows.flatMap((r) => [r.pdfId, r.coverId]).filter((id): id is number => id !== null)),
+    ...new Set(
+      rows
+        .flatMap((r) => [r.pdfId, r.coverId, r.backgroundId])
+        .filter((id): id is number => id !== null),
+    ),
   ];
   const files = ids.length
     ? await db
@@ -45,6 +53,10 @@ async function withFiles(db: Db, rows: IssueRow[]): Promise<Issue[]> {
         pages: r.pages,
         pdfKey: pdf.key,
         pdfBytes: pdf.bytes,
+        backgroundKey: r.backgroundId ? (byId.get(r.backgroundId)?.key ?? null) : null,
+        backgroundColor: r.backgroundColor,
+        pageTurn: r.pageTurn,
+        audioKey: r.audioKey,
         coverKey: r.coverId ? (byId.get(r.coverId)?.key ?? null) : null,
       },
     ];

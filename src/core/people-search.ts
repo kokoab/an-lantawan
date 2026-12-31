@@ -15,7 +15,7 @@ export function normalise(text: string) {
 export const cleanName = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 /** The same person to the server: capitals and spacing do not matter, accents do. */
-const sameKey = (text: string) => cleanName(text.normalize('NFC')).toLowerCase();
+export const sameKey = (text: string) => cleanName(text.normalize('NFC')).toLowerCase();
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -134,4 +134,57 @@ export function settleText(chosen: string[], text: string, people: string[]) {
     return { chosen: addNames(chosen, text, people), left: '' };
   }
   return { chosen, left: text };
+}
+
+export type CreditPerson = { id: number | null; name: string };
+export type StaffChoice = { id: number; name: string; slug: string };
+
+/** Keep each staff ID even when two people share a display name. */
+export function creditSuggestions(query: string, people: StaffChoice[], chosen: CreditPerson[]) {
+  const selected = new Set(chosen.map((c) => c.id));
+  const available = people.filter((p) => !selected.has(p.id));
+  const found = suggest(
+    query,
+    available.map((p) => p.name),
+    chosen.filter((c) => c.id === null).map((c) => c.name),
+  );
+  const matches = found.people.flatMap((name) =>
+    available.filter((p) => sameKey(p.name) === sameKey(name)),
+  );
+  const added = findPerson(
+    query,
+    chosen.map((p) => p.name),
+  );
+  return { matches, added, newName: added ? null : found.newName };
+}
+
+/** Blurring or pasting a list must never silently choose between namesakes. */
+export function resolveCreditText(
+  text: string,
+  people: StaffChoice[],
+  chosen: CreditPerson[],
+  allowNew: boolean,
+) {
+  const result = [...chosen];
+  for (const name of parseNames(text)) {
+    const exact = people.filter((p) => sameKey(p.name) === sameKey(name));
+    const matches = exact.length
+      ? exact
+      : people.filter((p) => normalise(p.name) === normalise(name));
+    if (matches.length > 1) return null;
+    const person = matches[0];
+    if (person) {
+      if (!result.some((c) => c.id === person.id))
+        result.push({ id: person.id, name: person.name });
+    } else if (
+      !findPerson(
+        name,
+        result.map((p) => p.name),
+      )
+    ) {
+      if (!allowNew) return null;
+      result.push({ id: null, name });
+    }
+  }
+  return result;
 }

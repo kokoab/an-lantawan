@@ -21,29 +21,31 @@ export async function listLetters(
         ? eq(sumatMessages.sentAs, 'named')
         : undefined;
   const where = and(eq(stories.kind, 'letter'), liveStory, sentAs);
-  const [{ total }] = await db
-    .select({ total: count() })
-    .from(stories)
-    .leftJoin(sumatMessages, eq(sumatMessages.id, stories.sourceMessageId))
-    .where(where);
-  const rows = await db
-    .select({
-      id: stories.id,
-      text: stories.title,
-      signature: stories.dek,
-      slug: stories.slug,
-      sectionSlug: sections.slug,
-      publishedAt: stories.publishedAt,
-      prompt: sumatMessages.promptText,
-      body: stories.body,
-    })
-    .from(stories)
-    .innerJoin(sections, eq(sections.id, stories.sectionId))
-    .leftJoin(sumatMessages, eq(sumatMessages.id, stories.sourceMessageId))
-    .where(where)
-    .orderBy(desc(stories.publishedAt))
-    .limit(perPage)
-    .offset((page - 1) * perPage);
+  const [[{ total }], rows] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(stories)
+      .leftJoin(sumatMessages, eq(sumatMessages.id, stories.sourceMessageId))
+      .where(where),
+    db
+      .select({
+        id: stories.id,
+        text: stories.title,
+        signature: stories.dek,
+        slug: stories.slug,
+        sectionSlug: sections.slug,
+        publishedAt: stories.publishedAt,
+        prompt: sumatMessages.promptText,
+        body: stories.body,
+      })
+      .from(stories)
+      .innerJoin(sections, eq(sections.id, stories.sectionId))
+      .leftJoin(sumatMessages, eq(sumatMessages.id, stories.sourceMessageId))
+      .where(where)
+      .orderBy(desc(stories.publishedAt), desc(stories.id))
+      .limit(perPage)
+      .offset((page - 1) * perPage),
+  ]);
   return { letters: rows, total, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
 

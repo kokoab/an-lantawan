@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { type Doc, emptyDoc } from '../core/content/doc';
+import type { CreditRole } from '../core/stories';
 import type { Db } from '../db/client';
 import { listAllSections } from '../db/queries/admin/sections';
 import { listPeopleChoices } from '../db/queries/admin/staff';
@@ -16,7 +17,8 @@ export interface EditorStory {
   title: string;
   slug: string;
   dek: string;
-  credits: { writer: string[]; photographer: string[]; artist: string[] };
+  credits: Record<CreditRole, Array<{ id: number | null; name: string }>>;
+  revision: number | null;
   body: Doc;
   cover: {
     id: number;
@@ -43,7 +45,7 @@ export interface EditorStory {
 
 export interface EditorChoices {
   sections: Array<{ id: number; name: string; slug: string; parentId: number | null }>;
-  people: string[];
+  people: Array<{ id: number; name: string; slug: string }>;
   events: Array<{ id: number; name: string; year: number }>;
 }
 
@@ -62,7 +64,7 @@ export async function storyEditorProps(
   const live = sections.filter((s) => !s.archivedAt);
   const choices: EditorChoices = {
     sections: live.map((s) => ({ id: s.id, name: s.name, slug: s.slug, parentId: s.parentId })),
-    people: staff.map((p) => p.name),
+    people: staff,
     events,
   };
   if (id === null) {
@@ -77,7 +79,8 @@ export async function storyEditorProps(
         title: '',
         slug: '',
         dek: '',
-        credits: { writer: [], photographer: [], artist: [] },
+        credits: { writer: [], photographer: [], artist: [], editor: [] },
+        revision: null,
         body: emptyDoc(),
         cover: null,
         cartoonOnTop: false,
@@ -119,11 +122,13 @@ export async function storyEditorProps(
         .from(people)
         .where(eq(people.id, story.updatedByPersonId))
     : [];
-  const names = (role: string) => story.credits.filter((c) => c.role === role).map((c) => c.name);
+  const names = (role: CreditRole) =>
+    story.credits.filter((c) => c.role === role).map((c) => ({ id: c.personId, name: c.name }));
   return {
     ...choices,
     story: {
       id: story.id,
+      revision: story.revision,
       status: story.status,
       sectionId: story.sectionId,
       kind: story.kind,
@@ -134,6 +139,7 @@ export async function storyEditorProps(
         writer: names('writer'),
         photographer: names('photographer'),
         artist: names('artist'),
+        editor: names('editor'),
       },
       body: story.body,
       cover: cover

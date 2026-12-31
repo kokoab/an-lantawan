@@ -34,9 +34,7 @@ export async function saveMessage(
   prompt: { id: number; text: string },
   message: CleanSubmission,
 ) {
-  const [row] = await db
+  await db
     .insert(sumatMessages)
-    .values({ promptId: prompt.id, promptText: prompt.text, ...message })
-    .returning({ id: sumatMessages.id });
-  return row.id;
+    .values({ promptId: prompt.id, promptText: prompt.text, ...message });
 }

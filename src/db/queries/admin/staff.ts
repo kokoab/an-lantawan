@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, isNotNull, isNull, like, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, like, sql } from 'drizzle-orm';
+import { sameKey } from '../../../core/people-search';
 import { slugify } from '../../../core/slug';
 import type { Db } from '../../client';
 import { media, people, staffTerms, storyAuthors } from '../../schema';
@@ -11,7 +12,7 @@ export type PersonInput = Pick<
 /** Everyone who can be credited, for pickers. Archived people are left out. */
 export async function listPeopleChoices(db: Db) {
   return db
-    .select({ id: people.id, name: people.name })
+    .select({ id: people.id, name: people.name, slug: people.slug })
     .from(people)
     .where(isNull(people.archivedAt))
     .orderBy(asc(people.name));
@@ -160,38 +161,65 @@ export async function listSchoolYears(db: Db) {
   return rows.map((r) => r.year);
 }
 
-/**
- * People by the names typed in a credit field. Names already on file are matched without
- * minding case; new names become new people, so “Photo desk” can be credited too.
- */
-export async function findOrCreatePeople(db: Db, names: string[]) {
-  const wanted = [
-    ...new Map(names.map((n) => [n.trim().toLowerCase(), n.trim().replace(/\s+/g, ' ')])).values(),
-  ].filter(Boolean);
-  if (!wanted.length) return new Map<string, number>();
-  const rows = await db
-    .select({ id: people.id, name: people.name, slug: people.slug })
-    .from(people);
-  const byName = new Map(rows.map((r) => [r.name.toLowerCase(), r.id]));
-  const slugs = new Set(rows.map((r) => r.slug));
-  for (const name of wanted) {
-    if (byName.has(name.toLowerCase())) continue;
-    const base = slugify(name) || 'person';
-    let slug = base;
-    for (let n = 2; slugs.has(slug); n++) slug = `${base}-${n}`;
-    slugs.add(slug);
-    const [created] = await db.insert(people).values({ name, slug }).returning({ id: people.id });
-    byName.set(name.toLowerCase(), created.id);
+// SQLite lower() only folds ASCII. Seek through the name index up to the first
+// accented letter (both cases), then let JS compare the complete Unicode name.
+// Also include decomposed spellings used by some imported bylines.
+export async function peopleByName(db: Db, names: string[]) {
+  const keys = new Set(names.map(sameKey));
+  const ranges = new Map<string, string>();
+  for (const key of keys) {
+    for (const form of [key, key.normalize('NFD')]) {
+      const [prefix, letter] = form.match(/^\p{ASCII}*(\P{ASCII})/u) ?? [];
+      if (!prefix || !letter) {
+        ranges.set(form, `${form}\u0001`);
+        continue;
+      }
+      const start = prefix.slice(0, -letter.length);
+      for (const c of [letter, letter.toUpperCase()]) {
+        ranges.set(start + c, `${start}${c}\u{10ffff}`);
+      }
+    }
   }
-  return byName;
+  // Drive the join from a short list of ranges. Each range needs one index
+  // seek, and even a long list of credits needs just one bound parameter.
+  const rows = await db
+    .selectDistinct({ id: people.id, name: people.name, slug: people.slug })
+    .from(sql`json_each(${JSON.stringify([...ranges])}) as lookup`)
+    .crossJoin(people)
+    .where(
+      sql`lower(${people.name}) >= (lookup.value ->> 0) and lower(${people.name}) < (lookup.value ->> 1)`,
+    );
+  return rows.filter((p) => keys.has(sameKey(p.name)));
+}
+
+/**
+ * Only unselected, newly typed names need a lookup. Prepare new people for insertion in
+ * the story batch so a failed save cannot leave stray staff entries behind.
+ */
+export async function preparePeople(db: Db, names: string[]) {
+  const wanted = new Map(names.map((name) => [sameKey(name), name]));
+  const additions = new Map<string, { name: string; slug: string }>();
+  if (wanted.size) {
+    const bases = [...wanted.values()].map((name) => slugify(name) || 'person');
+    const taken = new Set(
+      (await db.select({ slug: people.slug }).from(people).where(inArray(people.slug, bases))).map(
+        (p) => p.slug,
+      ),
+    );
+    for (const [key, name] of wanted) {
+      const base = slugify(name) || 'person';
+      const slug = taken.has(base)
+        ? `${base.slice(0, 70)}-${crypto.randomUUID().slice(0, 8)}`
+        : base;
+      additions.set(key, { name, slug });
+      taken.add(slug);
+    }
+  }
+  return additions;
 }
 
 /** Someone already on file with exactly this name, ignoring case. */
 export async function findPersonByName(db: Db, name: string) {
-  const [row] = await db
-    .select({ id: people.id })
-    .from(people)
-    .where(sql`lower(${people.name}) = ${name.trim().toLowerCase()}`)
-    .limit(1);
+  const [row] = await peopleByName(db, [name]);
   return row?.id ?? null;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePage } from './paging';
+import { parsePage, STORIES_PER_PAGE, visiblePages } from './paging';
 
 describe('parsePage', () => {
   it.each([
@@ -15,5 +15,19 @@ describe('parsePage', () => {
     ['999999', null],
   ])('%s → %s', (input, expected) => {
     expect(parsePage(input)).toBe(expected);
+  });
+});
+
+describe('story pagination', () => {
+  it('fills five three-column rows', () => {
+    expect(STORIES_PER_PAGE).toBe(15);
+  });
+  it('shows five opening pages, then the final page', () => {
+    expect(visiblePages(2, 22)).toEqual([1, 2, 3, 4, 5, 'gap', 22]);
+    expect(visiblePages(1, 5)).toEqual([1, 2, 3, 4, 5]);
+  });
+  it('keeps the current page visible in long runs', () => {
+    expect(visiblePages(10, 22)).toEqual([1, 'gap', 9, 10, 11, 'gap', 22]);
+    expect(visiblePages(22, 22)).toEqual([1, 'gap', 18, 19, 20, 21, 22]);
   });
 });

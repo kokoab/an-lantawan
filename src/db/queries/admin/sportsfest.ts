@@ -170,17 +170,12 @@ export async function listEventsAdmin(db: Db, sportsfestId: number) {
       .where(eq(events.sportsfestId, sportsfestId))
       .orderBy(asc(categories.sort), asc(categories.name)),
   ]);
-  const medalled = cats.length
-    ? await db
-        .selectDistinct({ categoryId: placements.categoryId })
-        .from(placements)
-        .where(
-          inArray(
-            placements.categoryId,
-            cats.map((c) => c.id),
-          ),
-        )
-    : [];
+  const medalled = await db
+    .selectDistinct({ categoryId: placements.categoryId })
+    .from(placements)
+    .innerJoin(categories, eq(categories.id, placements.categoryId))
+    .innerJoin(events, eq(events.id, categories.eventId))
+    .where(eq(events.sportsfestId, sportsfestId));
   const done = new Set(medalled.map((m) => m.categoryId));
   return rows.map((e) => {
     const mine = cats.filter((c) => c.eventId === e.id);
@@ -360,8 +355,8 @@ export async function getCompetition(db: Db, categoryId: number) {
     .from(stages)
     .where(eq(stages.categoryId, categoryId))
     .orderBy(asc(stages.sort));
-  const ids = stageRows.map((s) => s.id);
-  const [matchRows, entries] = ids.length
+  const ids = db.select({ id: stages.id }).from(stages).where(eq(stages.categoryId, categoryId));
+  const [matchRows, entries] = stageRows.length
     ? await Promise.all([
         db
           .select()
@@ -479,113 +474,118 @@ const STAGE_NAMES: Record<BracketStage, string> = {
 };
 
 /**
- * Saves a generated bracket: its stages, its matches, then the links that send winners and
- * losers on. A single-elimination third-place match gets a stage of its own.
+ * The entire draw is one D1 transaction. Resolve generated IDs by stage order and
+ * match position inside the batch, never by the order SQLite happens to return rows.
+ * JSON row sets keep even large double round robins below the D1 bind limit.
  */
-export async function createBracket(
+export async function createCompetition(
   db: Db,
   categoryId: number,
-  bracket: BracketMatch[],
-  { firstSort = 0, playoffs = false } = {},
-) {
-  const groupOf = (m: BracketMatch) => (m.key === 'P3' ? 'third' : m.stage);
-  const order = ['single', 'upper', 'lower', 'final', 'third'];
-  const used = order.filter((g) => bracket.some((m) => groupOf(m) === g));
-  const stageIds = new Map<string, number>();
-  for (const [sort, g] of used.entries()) {
-    const [row] = await db
-      .insert(stages)
-      .values({
-        categoryId,
-        kind: g === 'third' ? 'final' : (g as BracketStage),
-        name:
-          g === 'third'
-            ? 'Third place'
-            : playoffs && g === 'single'
-              ? 'Playoffs'
-              : STAGE_NAMES[g as BracketStage],
-        sort: firstSort + sort,
-      })
-      .returning({ id: stages.id });
-    stageIds.set(g, row.id);
-  }
-  const idOf = new Map<string, number>();
-  for (const g of used) {
-    const group = bracket.filter((m) => groupOf(m) === g);
-    const rows = await db
-      .insert(matches)
-      .values(
-        group.map((m) => ({
-          stageId: stageIds.get(g) as number,
-          // The third-place match is the only match of its stage.
-          round: g === 'third' ? 1 : m.round,
-          position: g === 'third' ? 1 : m.position,
-          homeTribuId: m.home,
-          awayTribuId: m.away,
-          winnerTribuId: m.winner,
-          status: m.status,
-        })),
-      )
-      .returning({ id: matches.id });
-    for (const [i, m] of group.entries()) idOf.set(m.key, rows[i].id);
-  }
-  await runBatch(
-    db,
-    bracket
-      .filter((m) => m.winnerTo || m.loserTo)
-      .map((m) =>
-        db
-          .update(matches)
-          .set({
-            winnerToMatchId: m.winnerTo ? (idOf.get(m.winnerTo.key) ?? null) : null,
-            winnerToSlot: m.winnerTo?.slot ?? null,
-            loserToMatchId: m.loserTo ? (idOf.get(m.loserTo.key) ?? null) : null,
-            loserToSlot: m.loserTo?.slot ?? null,
-          })
-          .where(eq(matches.id, idOf.get(m.key) as number)),
-      ),
-  );
-}
-
-/** Saves a round robin: one group stage with its tribus and every pairing, round by round. */
-export async function createRoundRobin(
-  db: Db,
-  categoryId: number,
-  tribuIds: number[],
-  rounds: Array<Array<[number, number | null]>>,
+  entrants: number[],
+  plan: { rounds: Array<Array<[number, number | null]>>; bracket: BracketMatch[] },
   rule: { win: number; draw: number; loss: number },
-  name = 'Round robin',
+  groupName: string,
 ) {
-  const [stage] = await db
-    .insert(stages)
-    .values({
-      categoryId,
-      kind: 'group',
-      name,
-      sort: 0,
-      pointsWin: rule.win,
-      pointsDraw: rule.draw,
-      pointsLoss: rule.loss,
-    })
-    .returning({ id: stages.id });
-  await runBatch(db, [
-    ...tribuIds.map((tribuId, i) =>
-      db.insert(stageEntries).values({ stageId: stage.id, tribuId, seed: i + 1 }),
+  const { rounds, bracket } = plan;
+  const groupOf = (m: BracketMatch) => (m.key === 'P3' ? 'third' : m.stage);
+  const used = (['single', 'upper', 'lower', 'final', 'third'] as const).filter((g) =>
+    bracket.some((m) => groupOf(m) === g),
+  );
+  const stageRows = [
+    ...(rounds.length ? [{ kind: 'group', name: groupName, ...rule }] : []),
+    ...used.map((kind) =>
+      kind === 'third'
+        ? { kind: 'final', name: 'Third place' }
+        : { kind, name: rounds.length && kind === 'single' ? 'Playoffs' : STAGE_NAMES[kind] },
     ),
-    ...rounds.flatMap((pairs, r) =>
+  ];
+  const draw = bracket.map((m) => ({
+    ...m,
+    stage: used.indexOf(groupOf(m)) + (rounds.length ? 1 : 0),
+    round: m.key === 'P3' ? 1 : m.round,
+    position: m.key === 'P3' ? 1 : m.position,
+  }));
+  const games = [
+    ...rounds.flatMap((pairs, round) =>
       pairs
-        .filter((p): p is [number, number] => p[1] !== null)
-        .map(([home, away], i) =>
-          db.insert(matches).values({
-            stageId: stage.id,
-            round: r + 1,
-            position: i + 1,
-            homeTribuId: home,
-            awayTribuId: away,
-          }),
-        ),
+        .filter(([, away]) => away !== null)
+        .map(([home, away], i) => ({
+          stage: 0,
+          round: round + 1,
+          position: i + 1,
+          home,
+          away,
+        })),
     ),
-  ]);
+    ...draw,
+  ];
+  const client = db.$client;
+  // The scalar subquery is evaluated once. A concurrent second setup hits the
+  // category_id NOT NULL constraint before it can append anything to the first.
+  const queries = [
+    client
+      .prepare(`
+      INSERT INTO stages (category_id, kind, name, sort, points_win, points_draw, points_loss)
+      SELECT (SELECT ? WHERE NOT EXISTS (SELECT 1 FROM stages WHERE category_id = ?)),
+             value->>'$.kind', value->>'$.name', key, coalesce(value->>'$.win', 3),
+             coalesce(value->>'$.draw', 1), coalesce(value->>'$.loss', 0)
+      FROM json_each(?)
+    `)
+      .bind(categoryId, categoryId, JSON.stringify(stageRows)),
+  ];
+  if (rounds.length) {
+    queries.push(
+      client
+        .prepare(`
+      INSERT INTO stage_entries (stage_id, tribu_id, seed)
+      SELECT s.id, j.value, j.key + 1 FROM json_each(?) j
+      JOIN stages s ON s.category_id = ? AND s.kind = 'group'
+    `)
+        .bind(JSON.stringify(entrants), categoryId),
+    );
+  }
+  queries.push(
+    client
+      .prepare(`
+    INSERT INTO matches (stage_id, round, position, home_tribu_id, away_tribu_id, winner_tribu_id, status)
+    SELECT s.id, j.value->>'$.round', j.value->>'$.position', j.value->>'$.home', j.value->>'$.away',
+           j.value->>'$.winner', coalesce(j.value->>'$.status', 'scheduled')
+    FROM json_each(?) j JOIN stages s ON s.category_id = ? AND s.sort = j.value->>'$.stage'
+  `)
+      .bind(JSON.stringify(games), categoryId),
+  );
+  if (draw.length) {
+    queries.push(
+      client
+        .prepare(`
+      WITH draw AS MATERIALIZED (
+        SELECT m.id, j.value AS game, j.value->>'$.key' AS code
+        FROM json_each(?) j JOIN stages s ON s.category_id = ? AND s.sort = j.value->>'$.stage'
+        JOIN matches m ON m.stage_id = s.id AND m.round = j.value->>'$.round'
+                       AND m.position = j.value->>'$.position'
+      )
+      UPDATE matches SET winner_to_match_id = w.id, winner_to_slot = d.game->>'$.winnerTo.slot',
+                         loser_to_match_id = l.id, loser_to_slot = d.game->>'$.loserTo.slot'
+      FROM draw d LEFT JOIN draw w ON w.code = d.game->>'$.winnerTo.key'
+                  LEFT JOIN draw l ON l.code = d.game->>'$.loserTo.key'
+      WHERE matches.id = d.id AND (w.id IS NOT NULL OR l.id IS NOT NULL)
+    `)
+        .bind(JSON.stringify(draw), categoryId),
+    );
+  }
+  try {
+    await client.batch(queries);
+    return true;
+  } catch (error) {
+    // D1 rolled the batch back. A draw still present belongs to another setup.
+    const [existing] = await db
+      .select({ id: stages.id })
+      .from(stages)
+      .where(eq(stages.categoryId, categoryId))
+      .limit(1);
+    if (existing) return false;
+    throw error;
+  }
 }
 
 export async function updateStageRule(

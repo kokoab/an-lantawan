@@ -2,6 +2,12 @@ import { defineMiddleware } from 'astro:middleware';
 import { db } from './db/client';
 import { validateSession } from './db/queries/auth';
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './lib/auth-cookies';
+import {
+  edgeCacheOf,
+  isCacheableResponse,
+  PUBLIC_CACHE_CONTROL,
+  publicCacheKey,
+} from './lib/public-cache';
 import { FALLBACK_CSP, SECURITY_HEADERS } from './lib/security-headers';
 
 /** Admin pages anyone may open: the sign-in screen and the "not on the list" screen. */
@@ -12,12 +18,25 @@ const PICK_PERSON_PATH = '/admin/who';
 const isAdminPage = (path: string) => path === '/admin' || path.startsWith('/admin/');
 const isAdminApi = (path: string) => path.startsWith('/api/admin/');
 
+/** Set once per build by astro.config.mjs. Without it nothing is cached rather than risk old pages. */
+declare const __BUILD_ID__: string | undefined;
+const buildId = () => (typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : '');
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const { cookies, url, locals } = context;
   const path = url.pathname.replace(/\/+$/, '') || '/';
   locals.editor = null;
 
   const token = cookies.get(SESSION_COOKIE)?.value;
+
+  // Anonymous visitors get a page kept for a minute, without a single database query.
+  const edge = edgeCacheOf(globalThis, import.meta.env.DEV);
+  const key = edge ? publicCacheKey(context.request, Boolean(token), buildId()) : null;
+  if (edge && key) {
+    const kept = await edge.match(key).catch(() => undefined);
+    if (kept) return kept;
+  }
+
   if (token) {
     const session = await validateSession(db, token);
     if (session) {
@@ -76,9 +95,19 @@ export const onRequest = defineMiddleware(async (context, next) => {
     headers.set('Cache-Control', 'no-store');
     headers.set('X-Robots-Tag', 'noindex, nofollow');
   }
-  return new Response(response.body, {
+  const finished = new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
   });
+  if (edge && key && isCacheableResponse(finished)) {
+    if (!finished.headers.has('Cache-Control')) {
+      finished.headers.set('Cache-Control', PUBLIC_CACHE_CONTROL);
+    }
+    const keep = edge.put(key, finished.clone()).catch(() => undefined);
+    const { cfContext } = locals as { cfContext?: { waitUntil(work: Promise<unknown>): void } };
+    if (cfContext) cfContext.waitUntil(keep);
+    else await keep;
+  }
+  return finished;
 });

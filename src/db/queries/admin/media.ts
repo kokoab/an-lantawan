@@ -72,7 +72,7 @@ export async function mediaUsage(db: Db, id: number) {
     db
       .select({ id: issues.id, title: issues.title })
       .from(issues)
-      .where(or(eq(issues.pdfId, id), eq(issues.coverId, id))),
+      .where(or(eq(issues.pdfId, id), eq(issues.coverId, id), eq(issues.backgroundId, id))),
     db.select({ id: people.id, name: people.name }).from(people).where(eq(people.photoId, id)),
     db.select({ id: tribus.id, name: tribus.name }).from(tribus).where(eq(tribus.logoId, id)),
   ]);

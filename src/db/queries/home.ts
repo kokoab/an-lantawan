@@ -1,86 +1,158 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
 import type { Doc } from '../../core/content/doc';
 import { leadExcerpt } from '../../core/content/excerpt';
 import { readingMinutes } from '../../core/content/reading';
+import { settingDefaults } from '../../core/settings';
+import { manilaDay } from '../../core/sportsfest/display';
 import type { Db } from '../client';
-import { stories } from '../schema';
-import { listIssues } from './issues';
+import { issues, media, sections, stories, storyTags, tags } from '../schema';
 import { getSettings } from './settings';
-import { getBody, getSection, getSummary, listNewest, listWriters } from './stories';
+import { getBody, getSummary, listNewest, listWriters, type StorySummary } from './stories';
 
-async function sectionIds(db: Db, slug: string) {
-  const s = await getSection(db, slug);
-  return s ? [s.id, ...s.children.map((c) => c.id)] : [];
+const SHOWN = {
+  latest: 5,
+  cartoons: 3,
+  news: 3,
+  features: 4,
+  sports: 4,
+  opinion: 3,
+  explainers: 1,
+};
+
+/** A shelf needs only published issues with an actual cover, without archive paging or PDF metadata. */
+export function listShelf(db: Db, limit: number) {
+  return db
+    .select({
+      id: issues.id,
+      kind: issues.kind,
+      title: issues.title,
+      slug: issues.slug,
+      publishedOn: issues.publishedOn,
+      pages: issues.pages,
+      coverKey: media.key,
+    })
+    .from(issues)
+    .innerJoin(media, eq(media.id, issues.coverId))
+    .where(and(isNull(issues.archivedAt), lte(issues.publishedOn, manilaDay(new Date()))))
+    .orderBy(desc(issues.publishedOn), desc(issues.id))
+    .limit(limit);
 }
 
-/**
- * Everything the homepage shows. The lead is the pinned story, or the newest one if
- * nothing is pinned; every later block skips stories already shown above it. The admin
- * preview passes the pin it hasn't saved yet.
- */
-export async function getHomepage(db: Db, override?: { pinnedId: number | null }) {
-  const pinnedId = override
-    ? override.pinnedId
-    : (await getSettings(db, { 'home.pinned_story_id': null as number | null }))[
-        'home.pinned_story_id'
-      ];
-  const pinned = pinnedId ? await getSummary(db, pinnedId) : null;
-  const newest = await listNewest(db, { limit: 6, exclude: pinned ? [pinned.id] : [] });
-  const lead = pinned ?? newest[0] ?? null;
-  const latest = newest.filter((s) => s.id !== lead?.id).slice(0, 5);
-  const shown = [lead, ...latest].filter(Boolean).map((s) => (s as { id: number }).id);
+/** The first `count` stories not seen yet, which are then marked as seen. */
+function takeUnseen(list: StorySummary[], seen: Set<number>, count: number) {
+  const taken: StorySummary[] = [];
+  for (const story of list) {
+    if (taken.length === count) break;
+    if (seen.has(story.id)) continue;
+    seen.add(story.id);
+    taken.push(story);
+  }
+  return taken;
+}
 
-  // Below the lead and Latest, in page order: nine more stories, three features, opinion,
-  // then three explainers. Each block leaves out what is already shown above it.
-  const [more, featureIds, opinionIds, latestIssue] = await Promise.all([
-    listNewest(db, { exclude: shown, limit: 9 }),
-    sectionIds(db, 'features'),
-    sectionIds(db, 'opinion'),
-    listIssues(db, { kind: null, offset: 0, limit: 1 }).then((r) => r.issues[0] ?? null),
-  ]);
-  shown.push(...more.map((s) => s.id));
-  const features = featureIds.length
-    ? await listNewest(db, {
-        where: inArray(stories.sectionId, featureIds),
-        exclude: shown,
-        limit: 3,
+/** Reserve the pin and Latest before selecting cartoons, so neither can be displaced by the strip. */
+export async function getHomepage(db: Db, override?: { pinnedId: number | null }) {
+  const [copy, pool, desks, shelf] = await Promise.all([
+    getSettings(db, {
+      ...settingDefaults('page.explainers.intro'),
+      'home.sportsfest_banner': true,
+      'home.pinned_story_id': null as number | null,
+    }),
+    listNewest(db, { limit: 1 + SHOWN.latest }),
+    db
+      .select({
+        id: sections.id,
+        parentId: sections.parentId,
+        slug: sections.slug,
+        name: sections.name,
       })
-    : [];
-  shown.push(...features.map((s) => s.id));
-  const [opinion, letters, leadBody] = await Promise.all([
-    opinionIds.length
-      ? listNewest(db, {
-          where: inArray(stories.sectionId, opinionIds),
-          exclude: shown,
-          limit: 4,
-        })
-      : [],
-    listNewest(db, { where: eq(stories.kind, 'letter'), limit: 2 }),
-    lead ? getBody(db, lead.id) : null,
+      .from(sections)
+      .where(isNull(sections.archivedAt)),
+    listShelf(db, 4),
   ]);
-  shown.push(...opinion.map((s) => s.id));
-  const [explainers, writers] = await Promise.all([
-    listNewest(db, { where: eq(stories.kind, 'explainer'), exclude: shown, limit: 3 }),
-    listWriters(
-      db,
-      opinion.map((s) => s.id),
-    ),
-  ]);
+
+  const pinnedId = override ? override.pinnedId : copy['home.pinned_story_id'];
+  const pinned = pinnedId
+    ? (pool.find((s) => s.id === pinnedId) ?? (await getSummary(db, pinnedId)))
+    : null;
+  const lead = pinned ?? pool[0] ?? null;
+  const latest = pool.filter((s) => s.id !== lead?.id).slice(0, SHOWN.latest);
+  const seen = new Set([lead, ...latest].flatMap((s) => (s ? [s.id] : [])));
+  const exclude = [...seen];
+
+  // Fetch each section family from its date indexes. Only Opinion overlaps the cartoon strip.
+  // The WordPress importer set cartoonOnTop on every Opinion cover. For those records
+  // editors confirm the artwork by adding the “Editorial cartoon” tag in the story editor.
+  const confirmed = db
+    .select({ id: storyTags.storyId })
+    .from(storyTags)
+    .innerJoin(tags, eq(tags.id, storyTags.tagId))
+    .where(eq(tags.slug, 'editorial-cartoon'));
+  const desk = (slug: string) => desks.find((s) => s.slug === slug);
+  const family = (slug: string, limit: number, cartoonsOnly = false) => {
+    const section = desk(slug);
+    if (!section) return [];
+    return listNewest(db, {
+      sectionIds: desks
+        .filter((s) => s.id === section.id || s.parentId === section.id)
+        .map((s) => s.id),
+      where: cartoonsOnly
+        ? and(
+            eq(stories.cartoonOnTop, true),
+            inArray(stories.kind, ['opinion', 'editorial', 'cartoon']),
+            isNotNull(stories.coverId),
+            or(isNull(stories.wpId), inArray(stories.id, confirmed)),
+          )
+        : ne(stories.kind, 'explainer'),
+      exclude,
+      limit,
+    });
+  };
+  const [strip, newsList, featureList, sportsList, opinionList, explainerList, leadBody] =
+    await Promise.all([
+      family('opinion', SHOWN.cartoons, true),
+      family('news', SHOWN.news),
+      family('features', SHOWN.features),
+      family('sports', SHOWN.sports),
+      family('opinion', SHOWN.opinion + SHOWN.cartoons),
+      listNewest(db, {
+        where: eq(stories.kind, 'explainer'),
+        exclude,
+        limit: SHOWN.explainers,
+      }),
+      lead ? getBody(db, lead.id) : null,
+    ]);
+  const cartoons = takeUnseen(strip, seen, SHOWN.cartoons);
+  const news = takeUnseen(newsList, seen, SHOWN.news);
+  const features = takeUnseen(featureList, seen, SHOWN.features);
+  const sports = takeUnseen(sportsList, seen, SHOWN.sports);
+  const opinion = takeUnseen(opinionList, seen, SHOWN.opinion);
+  const explainers = takeUnseen(explainerList, seen, SHOWN.explainers);
+  const writers = await listWriters(
+    db,
+    [lead, ...opinion].flatMap((s) => (s ? [s.id] : [])),
+  );
 
   return {
     lead,
+    leadWriters: lead ? (writers.get(lead.id)?.names ?? []) : [],
     leadMinutes: leadBody ? readingMinutes(leadBody as Doc) : null,
     leadExcerpt: lead ? leadExcerpt(lead.dek, (leadBody as Doc | null) ?? null) : null,
     latest,
-    more,
+    cartoons,
+    news,
     features,
+    sports,
     explainers,
-    latestIssue,
-    opinion: opinion.map((s) => ({
-      ...s,
-      writers: writers.get(s.id)?.names ?? [],
-      writerPhoto: writers.get(s.id)?.photoKey ?? null,
-    })),
-    letters,
+    shelf,
+    opinion: opinion.map((s) => ({ ...s, writers: writers.get(s.id)?.names ?? [] })),
+    titles: {
+      news: desk('news')?.name,
+      features: desk('features')?.name,
+      sports: desk('sports')?.name,
+      opinion: desk('opinion')?.name,
+    },
+    explainerIntro: copy['page.explainers.intro'],
+    sportsfestBanner: copy['home.sportsfest_banner'],
   };
 }

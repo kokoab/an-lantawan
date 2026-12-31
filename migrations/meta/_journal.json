@@ -134,6 +134,20 @@
       "when": 1794872139534,
       "tag": "0018_opinion_description",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798707967612,
+      "tag": "0019_story_revision_feed_and_reader",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798708794578,
+      "tag": "0020_section_feed_by_date",
+      "breakpoints": true
     }
   ]
 }

@@ -138,7 +138,11 @@ export const path = z
   .max(300)
   .regex(/^\/(?!\/)[^\s?#]*$/, 'Use a path that starts with /, like /news/old-story.');
 
-export const email = z.string().trim().toLowerCase().email('Enter an email address.').max(200);
+export const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email('Enter an email address.').max(200));
 
 export const oneOf = <const T extends readonly [string, ...string[]]>(values: T, message: string) =>
   z.enum(values, { message });

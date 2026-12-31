@@ -1,5 +1,7 @@
 /** How a story's status and date change when an editor saves it. */
 
+import { cleanName, sameKey } from './people-search';
+
 export type StoryStatus = 'draft' | 'scheduled' | 'published' | 'archived';
 export type SaveIntent = 'save' | 'draft' | 'publish' | 'unpublish' | 'archive' | 'restore';
 
@@ -50,33 +52,46 @@ export const isLive = (s: StoryState, now: Date) =>
 export const CREDIT_ROLES = ['writer', 'photographer', 'artist', 'editor'] as const;
 export type CreditRole = (typeof CREDIT_ROLES)[number];
 
-/**
- * Bylines from the form's parallel lists of people and roles. Empty rows are skipped and a
- * person is credited once per role, in the order given.
- */
+type CreditEntry = { id: number | null; name: string; role: string };
+type Credit = { personId: number | null; name: string; role: CreditRole };
+
+/** Selected IDs always win. Resolve only typed names, including alumni, without guessing between namesakes. */
 export function readCredits(
-  personIds: string[],
-  roles: string[],
-):
-  | { ok: true; credits: Array<{ personId: number; role: CreditRole }> }
-  | { ok: false; error: string } {
-  const credits: Array<{ personId: number; role: CreditRole }> = [];
+  entries: CreditEntry[],
+  candidates: Array<{ id: number; name: string }> = [],
+  previous: Array<{ personId: number; role: CreditRole }> = [],
+): { ok: true; credits: Credit[] } | { ok: false; error: string } {
+  const credits: Credit[] = [];
   const seen = new Set<string>();
-  for (let i = 0; i < personIds.length; i++) {
-    const raw = (personIds[i] ?? '').trim();
-    if (!raw) continue;
-    const personId = Number(raw);
-    const role = (roles[i] ?? 'writer') as CreditRole;
-    if (!Number.isInteger(personId) || personId <= 0)
-      return { ok: false, error: `Credit ${i + 1}: choose someone from the list.` };
+  for (const [index, entry] of entries.entries()) {
+    const role = entry.role as CreditRole;
     if (!CREDIT_ROLES.includes(role))
-      return { ok: false, error: `Credit ${i + 1}: choose what they did.` };
-    const key = `${personId}:${role}`;
-    if (seen.has(key)) continue;
+      return { ok: false, error: `Credit ${index + 1}: choose what they did.` };
+    const name = cleanName(entry.name);
+    let personId = entry.id;
+    if (personId === null) {
+      if (!name) return { ok: false, error: 'Enter a name or choose someone from Staff.' };
+      const matches = candidates.filter((c) => sameKey(c.name) === sameKey(name));
+      if (matches.length > 1)
+        return {
+          ok: false,
+          error: 'Several people have that name. Choose the right person from Staff.',
+        };
+      personId = matches[0]?.id ?? null;
+    } else if (!Number.isSafeInteger(personId) || personId <= 0) {
+      return { ok: false, error: `Credit ${index + 1}: choose someone from the list.` };
+    }
+    const key = `${role}:${personId ?? `new:${sameKey(name)}`}`;
+    if (seen.has(key)) return { ok: false, error: 'Credit each person once per role.' };
     seen.add(key);
-    credits.push({ personId, role });
+    credits.push({ personId, name, role });
   }
-  if (credits.length > 20) return { ok: false, error: 'Keep it to 20 credits.' };
+  // A long imported byline can be retained or shortened without dropping anyone.
+  if (
+    credits.length > 20 &&
+    !credits.every((c) => previous.some((p) => p.personId === c.personId && p.role === c.role))
+  )
+    return { ok: false, error: 'Keep it to 20 credits.' };
   return { ok: true, credits };
 }
 

@@ -84,32 +84,56 @@ describe('isLive', () => {
 });
 
 describe('readCredits', () => {
-  it('pairs people with roles, skipping empty rows and repeats', () => {
-    expect(
-      readCredits(['4', '', '7', '4'], ['writer', 'writer', 'photographer', 'writer']),
-    ).toEqual({
+  const writer = { id: 4, role: 'writer', name: 'Sam' };
+  const namesakes = [
+    { id: 4, name: 'Sam' },
+    { id: 7, name: 'Sam' },
+  ];
+
+  it('keeps distinct namesakes and lets one person hold several roles', () => {
+    const result = readCredits(
+      [writer, { ...writer, id: 7 }, { ...writer, role: 'editor' }],
+      namesakes,
+    );
+    expect(result.ok && result.credits.map((c) => [c.personId, c.role])).toEqual([
+      [4, 'writer'],
+      [7, 'writer'],
+      [4, 'editor'],
+    ]);
+  });
+
+  it('only resolves an unambiguous name and leaves new staff for insertion', () => {
+    const typed = { ...writer, id: null };
+    expect(readCredits([typed], namesakes).ok).toBe(false);
+    expect(readCredits([typed], namesakes.slice(0, 1))).toMatchObject({
       ok: true,
-      credits: [
-        { personId: 4, role: 'writer' },
-        { personId: 7, role: 'photographer' },
-      ],
+      credits: [{ personId: 4 }],
     });
+    expect(readCredits([typed], [])).toMatchObject({
+      ok: true,
+      credits: [{ personId: null, name: 'Sam' }],
+    });
+    expect(readCredits([writer, typed], namesakes.slice(0, 1)).ok).toBe(false);
+    expect(readCredits([typed, { ...typed, name: ' SAM ' }]).ok).toBe(false);
   });
 
-  it('lets one person hold two roles', () => {
-    const r = readCredits(['4', '4'], ['writer', 'photographer']);
-    expect(r.ok && r.credits.length).toBe(2);
-  });
-
-  it('refuses unknown people and roles', () => {
-    expect(readCredits(['x'], ['writer'])).toEqual({
+  it('refuses invalid people and roles', () => {
+    expect(readCredits([{ ...writer, id: -1 }])).toEqual({
       ok: false,
       error: 'Credit 1: choose someone from the list.',
     });
-    expect(readCredits(['3'], ['boss'])).toEqual({
+    expect(readCredits([{ ...writer, role: 'boss' }])).toEqual({
       ok: false,
       error: 'Credit 1: choose what they did.',
     });
+  });
+
+  it('limits the total to 20 and lets longer legacy bylines stay intact', () => {
+    const group = Array.from({ length: 21 }, (_, i) => ({ ...writer, id: i + 1 }));
+    expect(readCredits(group.slice(0, 20)).ok).toBe(true);
+    expect(readCredits(group)).toEqual({ ok: false, error: 'Keep it to 20 credits.' });
+    const prior = group.map((p) => ({ personId: p.id, role: 'writer' as const }));
+    expect(readCredits(group, [], prior).ok).toBe(true);
   });
 });
 

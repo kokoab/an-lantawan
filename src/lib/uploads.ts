@@ -10,6 +10,7 @@ import {
   variantKey,
   variantWidths,
 } from '../core/media';
+import { turnSheetKey } from '../core/turn-sheet';
 import type { Db } from '../db/client';
 import { insertMedia } from '../db/queries/admin/media';
 
@@ -22,6 +23,46 @@ const randomPart = () => {
 
 export type Stored = Awaited<ReturnType<typeof insertMedia>>;
 
+type StoredType = { mime: string; ext: string };
+
+/** Audio belongs directly to its issue. Library items also get a D1 row. */
+export async function writeUpload(
+  name: string,
+  type: StoredType,
+  body: Uint8Array | ReadableStream,
+  editorId: number,
+) {
+  const key = uploadKey(name, type, new Date(), randomPart());
+  await env.MEDIA.put(key, body, {
+    httpMetadata: { contentType: type.mime },
+    customMetadata: { uploadedBy: String(editorId) },
+  });
+  return key;
+}
+
+export async function writeLibraryFile(
+  db: Db,
+  name: string,
+  type: StoredType & { kind: MediaKind },
+  body: Uint8Array | ReadableStream,
+  info: Pick<Parameters<typeof insertMedia>[1], 'bytes' | 'width' | 'height' | 'alt' | 'caption'>,
+  editorId: number,
+) {
+  const key = await writeUpload(name, type, body, editorId);
+  try {
+    return await insertMedia(db, {
+      ...info,
+      key,
+      kind: type.kind,
+      mime: type.mime,
+      uploadedBy: editorId,
+    });
+  } catch (error) {
+    await env.MEDIA.delete(key);
+    throw error;
+  }
+}
+
 /**
  * Checks an uploaded file, stores it in the private R2 bucket and records it. Only signed-in
  * editors reach this; the size is checked before the whole file is read.
@@ -32,8 +73,11 @@ export async function storeUpload(
   editorId: number,
   options: { want?: MediaKind; alt?: string | null; caption?: string | null } = {},
 ): Promise<{ ok: true; media: Stored; pages: number | null } | { ok: false; error: string }> {
-  if (file.size > MAX_BYTES.pdf)
-    return { ok: false, error: 'That file is too big. Keep PDFs under 50 MB.' };
+  if (file.size > MAX_BYTES.image)
+    return {
+      ok: false,
+      error: 'For PDFs over 10 MB, use the Print issues uploader. Keep photos under 10 MB.',
+    };
   const bytes = new Uint8Array(await file.arrayBuffer());
   const check = checkUpload(bytes, options.want);
   if (!check.ok) return check;
@@ -48,20 +92,21 @@ export async function storeUpload(
     }
   }
 
-  const key = uploadKey(file.name, check.type, new Date(), randomPart());
-  await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: check.type.mime } });
-  if (check.type.kind === 'image') await storeCopies(key, bytes, width, check.type.mime);
-  const row = await insertMedia(db, {
-    key,
-    kind: check.type.kind,
-    mime: check.type.mime,
-    bytes: bytes.byteLength,
-    width,
-    height,
-    alt: options.alt ?? null,
-    caption: options.caption ?? null,
-    uploadedBy: editorId,
-  });
+  const row = await writeLibraryFile(
+    db,
+    file.name,
+    check.type,
+    bytes,
+    {
+      bytes: bytes.byteLength,
+      width,
+      height,
+      alt: options.alt ?? null,
+      caption: options.caption ?? null,
+    },
+    editorId,
+  );
+  if (check.type.kind === 'image') await storeCopies(row.key, bytes, width, check.type.mime);
   return { ok: true, media: row, pages: check.type.kind === 'pdf' ? pdfPageCount(bytes) : null };
 }
 
@@ -89,7 +134,7 @@ async function storeCopies(key: string, bytes: Uint8Array, width: number | null,
 
 /** Removes a file and its smaller copies from R2. Its database row is deleted separately. */
 export async function removeStored(key: string) {
-  await env.MEDIA.delete([key, ...PHOTO_WIDTHS.map((w) => variantKey(key, w))]);
+  await env.MEDIA.delete([key, turnSheetKey(key), ...PHOTO_WIDTHS.map((w) => variantKey(key, w))]);
 }
 
 /**

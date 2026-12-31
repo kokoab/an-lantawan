@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import { parseForm } from '../core/forms';
 import type { Db } from '../db/client';
 import {
@@ -82,8 +83,10 @@ export async function saveIssue(
 
 /** Deletes an issue, and its PDF and cover too unless something else still uses them. */
 export async function removeIssue(db: Db, issue: Existing, editor: SignedInEditor) {
-  await deleteIssue(db, issue.id);
-  for (const fileId of [issue.pdfId, issue.coverId]) {
+  const removed = await deleteIssue(db, issue.id);
+  if (!removed) return;
+  if (removed.audioKey) await env.MEDIA.delete(removed.audioKey);
+  for (const fileId of new Set([removed.pdfId, removed.coverId, removed.backgroundId])) {
     if (fileId === null) continue;
     const use = await mediaUsage(db, fileId);
     if (use.stories.length || use.issues.length || use.people.length || use.tribus.length) continue;

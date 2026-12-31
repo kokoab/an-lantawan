@@ -1,10 +1,12 @@
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Finish } from '../core/sportsfest/medals';
+import type { LegacyMessagesUndo, MessagesUndo } from '../core/sumat/triage';
 import type { Db } from '../db/client';
 import { saveFinishes } from '../db/queries/admin/sportsfest';
 import { getVersion, restoreVersion, setStoryState } from '../db/queries/admin/stories';
+import { restoreMessages } from '../db/queries/admin/sumat';
 import { saveSettings } from '../db/queries/settings';
-import { issues, people, sections, sumatMessages, tribus } from '../db/schema';
+import { issues, people, sections, tribus } from '../db/schema';
 
 /**
  * How to undo a change, stored with it in the activity log. Restore on the Activity page
@@ -20,7 +22,8 @@ export type Undo =
       publishedAt: string | null;
     }
   | { kind: 'results'; categoryId: number; finishes: Array<Finish & { mark?: string | null }> }
-  | { kind: 'messages'; ids: number[]; status: 'new' | 'shortlisted' | 'published' | 'archived' }
+  | MessagesUndo
+  | LegacyMessagesUndo
   | {
       kind: 'archive';
       table: 'sections' | 'people' | 'tribus' | 'issues';
@@ -56,12 +59,8 @@ export async function applyUndo(db: Db, undo: Undo, editorId: number) {
       await saveFinishes(db, undo.categoryId, undo.finishes);
       return;
     case 'messages':
-      if (undo.ids.length) {
-        await db
-          .update(sumatMessages)
-          .set({ status: undo.status })
-          .where(inArray(sumatMessages.id, undo.ids));
-      }
+      if ((await restoreMessages(db, undo)) === 0)
+        throw new Error('Those letters have been moved since, so there is nothing to put back.');
       return;
     case 'archive': {
       const table = ARCHIVABLE[undo.table];

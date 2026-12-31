@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   addNames,
   appendName,
+  creditSuggestions,
   findPerson,
   matchesQuery,
   normalise,
   parseNames,
+  resolveCreditText,
   SUGGESTION_LIMIT,
   searchPeople,
   settleText,
@@ -395,5 +397,28 @@ describe('settleText', () => {
       chosen: ['Student 7 Sample', 'Student 249 Sample'],
       left: '',
     });
+  });
+});
+
+describe('credit selection by ID', () => {
+  const people = [
+    { id: 1, name: 'Alex Lim', slug: 'alex-lim' },
+    { id: 2, name: 'Alex Lim', slug: 'alex-lim-2' },
+    { id: 3, name: 'Maria Gomez', slug: 'maria-gomez' },
+  ];
+
+  it('keeps namesakes visible separately and never guesses on blur or paste', () => {
+    expect(creditSuggestions('alex', people, []).matches).toEqual(people.slice(0, 2));
+    expect(creditSuggestions('alex', people, [people[0]]).matches).toEqual([people[1]]);
+    expect(resolveCreditText('Alex Lim', people, [], false)).toBeNull();
+    expect(resolveCreditText('Alex Lim, New Person', people, [], true)).toBeNull();
+  });
+
+  it('preserves selected IDs and only marks new people as unresolved', () => {
+    expect(resolveCreditText('maria gomez, New Person', people, [people[1]], true)).toEqual([
+      people[1],
+      { id: 3, name: 'Maria Gomez' },
+      { id: null, name: 'New Person' },
+    ]);
   });
 });

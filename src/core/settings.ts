@@ -8,8 +8,16 @@ import { z } from 'zod';
 
 export const SETTING_GROUPS = [
   { id: 'site', label: 'Site', note: 'The name, tagline and links used across every page.' },
-  { id: 'about', label: 'About page', note: 'Everything on /about except the editorial board.' },
-  { id: 'pages', label: 'Page intros', note: 'The line under each page title.' },
+  {
+    id: 'about',
+    label: 'About page',
+    note: 'The headline uses the Site tagline. Manage board members under Staff.',
+  },
+  {
+    id: 'pages',
+    label: 'Page descriptions',
+    note: 'Introductions and descriptions for search results.',
+  },
   { id: 'sumat', label: 'Sumat', note: 'The words on /sumat and the Sumat block on the homepage.' },
 ] as const;
 
@@ -23,9 +31,10 @@ interface Base<T> {
 }
 export type RowField = { name: string; label: string; long?: boolean };
 type TextDef = Base<string> & { type: 'text' | 'textarea' | 'url' };
+type ToggleDef = Base<boolean> & { type: 'checkbox' };
 type NumberDef = Base<number> & { type: 'number'; min: number; max: number };
 type RowsDef = Base<Record<string, string>[]> & { type: 'rows'; fields: RowField[] };
-export type SettingDef = TextDef | NumberDef | RowsDef;
+export type SettingDef = TextDef | NumberDef | RowsDef | ToggleDef;
 
 const text = (group: SettingGroup, label: string, value: string, help?: string): TextDef => ({
   type: 'text',
@@ -71,8 +80,13 @@ export const SETTINGS = {
     default: 'https://www.instagram.com/anlantawan/',
   } satisfies TextDef,
 
-  'about.headline': text('about', 'Headline', ''),
-  'about.intro': long('about', 'Intro', ''),
+  'about.show_sumat': {
+    type: 'checkbox',
+    group: 'about',
+    label: 'Show “Write to Sumat” under Contact',
+    help: 'The button appears only while Sumat is open. Hiding it leaves submissions open.',
+    default: false as boolean,
+  } satisfies ToggleDef,
   'about.how_we_work': {
     type: 'rows',
     group: 'about',
@@ -98,6 +112,7 @@ export const SETTINGS = {
     'pages',
     'All stories',
     'Everything An Lantawan has published, newest first.',
+    'Description for search results and link previews.',
   ),
   'page.explainers.intro': text(
     'pages',
@@ -212,6 +227,8 @@ const schemaFor = (def: SettingDef) => {
           (v) => v === '' || /^https:\/\/[^\s]+$/.test(v),
           'Use a full link starting with https://',
         );
+    case 'checkbox':
+      return z.enum(['', 'on']).transform((value) => value === 'on');
     case 'number':
       return z.coerce
         .number({ message: 'Enter a number.' })

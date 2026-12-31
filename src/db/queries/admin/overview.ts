@@ -1,4 +1,5 @@
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, notInArray, or } from 'drizzle-orm';
+import { ARCHIVE_YEARS } from '../../../core/sportsfest/archive';
 import { categoryLabel } from '../../../core/sportsfest/display';
 import type { Db } from '../../client';
 import {
@@ -15,10 +16,11 @@ import {
 } from '../../schema';
 import { getSettings } from '../settings';
 import { getSummary, listNewest } from '../stories';
+import { waitingSchedule } from './stories';
 
 /** Drafts and scheduled stories, newest edits first, with who last worked on them. */
 export async function listWaiting(db: Db, limit = 5) {
-  const where = inArray(stories.status, ['draft', 'scheduled']);
+  const where = or(eq(stories.status, 'draft'), waitingSchedule);
   const [[{ total }], rows] = await Promise.all([
     db.select({ total: count() }).from(stories).where(where),
     db
@@ -86,7 +88,7 @@ export async function listOngoing(db: Db) {
   const [sf] = await db
     .select()
     .from(sportsfests)
-    .where(eq(sportsfests.status, 'ongoing'))
+    .where(and(eq(sportsfests.status, 'ongoing'), notInArray(sportsfests.year, ARCHIVE_YEARS)))
     .orderBy(desc(sportsfests.year))
     .limit(1);
   if (!sf) return null;
