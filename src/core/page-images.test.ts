@@ -63,3 +63,15 @@ it('rounds only the short side up and validates the entire tile directory', () =
   expect(pageBoxes(full, 48)).toEqual(full);
   expect(JSON.stringify(full).length).toBeLessThan(MAX_INDEX_BYTES);
 });
+
+it('requires a complete standard grid and checks the optional high-resolution grid separately', () => {
+  const box = { width: 400, height: 600, tiles: Array(15).fill(200), hdTiles: Array(48).fill(400) };
+  expect(zoomSize(box, true)).toEqual({ width: 5462, height: 8192 });
+  expect(pageBoxes([box], 1)).toEqual([box]);
+  expect(pageBoxes([{ ...box, tiles: undefined }], 1)).toBeUndefined();
+  expect(pageBoxes([{ ...box, hdTiles: box.tiles }], 1)).toBeUndefined();
+  expect(pageBoxes([{ ...box, hdTiles: Array(48).fill(4000000) }], 1)).toBeUndefined();
+  const hdKey = pageZoomKey('issue.pdf', 48, true);
+  expect(isPageAsset(hdKey)).toBe(true);
+  expect(pageAssetKeys('issue.pdf')).toContain(hdKey);
+});

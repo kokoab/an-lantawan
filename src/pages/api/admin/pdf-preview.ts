@@ -70,19 +70,21 @@ async function completeIndex(key: string, bytes: Uint8Array) {
   if (!boxes) return;
   const { objects } = await env.MEDIA.list({
     prefix: `${key}.p`,
-    limit: 2 * TURN_LIMIT + 1,
+    limit: 3 * TURN_LIMIT + 1,
     include: ['customMetadata'],
   });
   const files = new Map(objects.map((object) => [object.key, object]));
   for (const [i, box] of boxes.entries()) {
     const image = files.get(pageImageKey(key, i + 1));
     if (!image?.size || image.size > MAX_SHEET_BYTES) return;
-    if (!box.tiles) continue;
-    const pack = files.get(pageZoomKey(key, i + 1));
-    if (pack?.size !== box.tiles.reduce((sum, size) => sum + size, 0)) return;
-    // Matching totals alone would allow wrong byte offsets or a transposed grid.
-    if (pack.customMetadata?.grid !== JSON.stringify({ ...zoomSize(box), tiles: box.tiles }))
-      return;
+    for (const hd of [false, true]) {
+      const tiles = hd ? box.hdTiles : box.tiles;
+      if (!tiles) continue;
+      const pack = files.get(pageZoomKey(key, i + 1, hd));
+      if (pack?.size !== tiles.reduce((sum, size) => sum + size, 0)) return;
+      // Matching totals alone would allow wrong byte offsets or a transposed grid.
+      if (pack.customMetadata?.grid !== JSON.stringify({ ...zoomSize(box, hd), tiles })) return;
+    }
   }
   return new TextEncoder().encode(JSON.stringify(boxes));
 }
@@ -127,9 +129,10 @@ export const POST: APIRoute = async (context) => {
     contentType = 'application/octet-stream';
     if (request.headers.get('Content-Type') !== contentType)
       return refuse('Invalid tile format.', 415);
-    const grid = zoomPack(bytes);
+    const hd = url.searchParams.has('hd');
+    const grid = zoomPack(bytes, hd);
     if (grid) {
-      key = pageZoomKey(pdf.key, n);
+      key = pageZoomKey(pdf.key, n, hd);
       customMetadata.grid = JSON.stringify(grid);
       body = bytes;
     }

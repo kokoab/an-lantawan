@@ -4,20 +4,25 @@ import { TURN_LIMIT } from './turn-sheet';
 export const PAGE_EDGE = 1800;
 export const TILE_EDGE = 1024;
 export const ZOOM_EDGE = 4120;
-export const MAX_INDEX_BYTES = 16 * 1024;
+export const HD_EDGE = 8192;
+export const MAX_INDEX_BYTES = 40 * 1024;
 export const MAX_ZOOM_BYTES = 32 * 1024 * 1024;
 const MAX_TILE_BYTES = 5 * 1024 * 1024;
-const MAX_TILES = Math.ceil(ZOOM_EDGE / TILE_EDGE) ** 2;
+const MAX_TILES = Math.ceil(HD_EDGE / TILE_EDGE) ** 2;
 
 export interface PageImageBox extends PageBox {
   /** Byte lengths in row-major order within this page's zoom file. */
   tiles?: number[];
+  /** Optional second grid for zoom beyond the original 4,120 pixels. */
+  hdTiles?: number[];
 }
 
 export const pageIndexKey = (pdf: string) => `${pdf}.pages.json`;
 export const pageImageKey = (pdf: string, n: number) => `${pdf}.p${n}.webp`;
-export const pageZoomKey = (pdf: string, n: number) => `${pdf}.p${n}.zoom`;
-export const isPageAsset = (key: string) => /\.pdf\.p(?:ages\.json|\d+\.(?:webp|zoom))$/i.test(key);
+export const pageZoomKey = (pdf: string, n: number, hd = false) =>
+  `${pdf}.p${n}${hd ? '.hd' : ''}.zoom`;
+export const isPageAsset = (key: string) =>
+  /\.pdf\.p(?:ages\.json|\d+\.(?:webp|(?:hd\.)?zoom))$/i.test(key);
 
 export function pageAssetKeys(key: string) {
   if (!key.toLowerCase().endsWith('.pdf')) return [];
@@ -25,17 +30,20 @@ export function pageAssetKeys(key: string) {
     pageIndexKey(key),
     ...Array.from({ length: TURN_LIMIT }, (_, i) => pageImageKey(key, i + 1)),
     ...Array.from({ length: TURN_LIMIT }, (_, i) => pageZoomKey(key, i + 1)),
+    ...Array.from({ length: TURN_LIMIT }, (_, i) => pageZoomKey(key, i + 1, true)),
   ];
 }
 
-export function zoomSize({ width, height }: PageBox): PageBox {
+export function zoomSize({ width, height }: PageBox, hd = false): PageBox {
+  const edge = hd ? HD_EDGE : ZOOM_EDGE;
   const longest = Math.max(width, height);
-  const scale = (n: number) => Math.max(1, Math.ceil((n / longest) * ZOOM_EDGE));
+  const scale = (n: number) => Math.max(1, Math.ceil((n / longest) * edge));
   return { width: scale(width), height: scale(height) };
 }
 
-function validTiles(box: PageBox, tiles: unknown): tiles is number[] {
-  const { width, height } = zoomSize(box);
+function validTiles(box: PageBox, tiles: unknown, hd = false): tiles is number[] {
+  const { width, height } = zoomSize(box, hd);
+
   if (
     !Array.isArray(tiles) ||
     tiles.length !== Math.ceil(width / TILE_EDGE) * Math.ceil(height / TILE_EDGE)
@@ -57,15 +65,18 @@ export function pageBoxes(value: unknown, count: number | null): PageImageBox[] 
   const boxes: PageImageBox[] = [];
   for (const box of value) {
     if (!valid(box?.width) || !valid(box?.height)) return;
-    const { width, height, tiles } = box;
+    const { width, height, tiles, hdTiles } = box;
     if (tiles !== undefined && !validTiles(box, tiles)) return;
-    boxes.push(tiles ? { width, height, tiles } : { width, height });
+    if (hdTiles !== undefined && (!tiles || !validTiles(box, hdTiles, true))) return;
+    boxes.push({ width, height, ...(tiles && { tiles }), ...(hdTiles && { hdTiles }) });
   }
   return boxes;
 }
 
 /** Read the single VP8L chunk of each simple WebP, including RIFF's even-byte padding. */
-export function zoomPack(bytes: Uint8Array): PageImageBox | undefined {
+export function zoomPack(bytes: Uint8Array, hd = false): PageImageBox | undefined {
+  const edge = hd ? HD_EDGE : ZOOM_EDGE;
+
   if (!bytes.length || bytes.length > MAX_ZOOM_BYTES) return;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const sizes: PageBox[] = [];
@@ -96,11 +107,11 @@ export function zoomPack(bytes: Uint8Array): PageImageBox | undefined {
     pos += length;
   }
   // The upload has no viewport yet. Total pixel count gives the shorter edge.
-  const short = area / ZOOM_EDGE;
-  if (!Number.isInteger(short) || short > ZOOM_EDGE) return;
+  const short = area / edge;
+  if (!Number.isInteger(short) || short > edge) return;
   for (const [width, height] of [
-    [short, ZOOM_EDGE],
-    [ZOOM_EDGE, short],
+    [short, edge],
+    [edge, short],
   ]) {
     const columns = Math.ceil(width / TILE_EDGE);
     if (sizes.length !== columns * Math.ceil(height / TILE_EDGE)) continue;

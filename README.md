@@ -74,7 +74,9 @@ Everything on the public site is edited at `/admin`:
 
 A story scheduled for later goes live by itself at its time; nothing needs to run. To give someone admin access, add their Google email under Editors. While the Google sign-in app is in testing mode, also add them as a test user in Google Cloud.
 
-Uploading a PDF in **Print issues** or **Photos and files** automatically prepares lightweight WebP pages (1,800 px on the long edge) and lossless zoom tiles (4,120 px on the long edge) for issues up to 48 pages. Keep the tab open while the pages are saved. Each page has a single zoom file. The reader requests just the visible tiles with byte ranges. The index is saved last and only lists successfully uploaded zoom files. The original PDF remains available for downloads, longer issues and fallback when an image or zoom file is unavailable.
+Uploading a PDF in **Print issues** or **Photos and files** automatically prepares lightweight WebP pages (1,800 px on the long edge) for issues up to 48 pages. Keep the tab open while the pages are saved. The uploader also prepares lossless WebP tiles at 4,120 px and, when the browser and file size allow, 8,192 px. The reader selects one resolution for the visible area and combines neighbouring tiles into byte ranges. It requests the larger grid only when the screen needs more than 4,120 pixels along the zoomed page’s long edge.
+
+Each resolution has a separate file per page. The index is saved last and only lists successfully uploaded files. Existing issues without the larger grid keep working. The original PDF remains available for downloads, longer issues and fallback when the previews are unavailable.
 
 ## Changing the database
 

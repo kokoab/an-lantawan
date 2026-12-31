@@ -34,10 +34,10 @@ async function savePreviews(
   try {
     update('Preparing high-resolution zoom…');
     const { createZoomPages } = await import('./print-zoom');
-    await createZoomPages(file, signal, async (n, body, tiles) => {
-      update(`Saving zoom for page ${n} of ${pages.length}…`);
-      await post(`&zoom=${n}`, body);
-      index[n - 1].tiles = tiles;
+    await createZoomPages(file, signal, async (n, body, tiles, hd) => {
+      update(`Saving ${hd ? 'high-resolution ' : ''}zoom for page ${n} of ${pages.length}…`);
+      await post(`&zoom=${n}${hd ? '&hd=1' : ''}`, body);
+      index[n - 1][hd ? 'hdTiles' : 'tiles'] = tiles;
     });
   } catch {
     // Keep all fitted pages and any complete zoom packs. Other pages can zoom via PDF.

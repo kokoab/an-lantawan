@@ -231,3 +231,33 @@ it('rejects incomplete, reordered, lossy and oversized zoom uploads', async () =
   expect((await send(pack, query, String(32 * 1024 * 1024 + 1))).status).toBe(413);
   expect(state.objects.size).toBe(0);
 });
+
+it('validates both tile grids independently before activating an HD page', async () => {
+  // White 1019 × 1024 VP8L tile. Eight rows cover the same narrow page as the standard pack.
+  const hdTile = Buffer.from(
+    'UklGRlAAAABXRUJQVlA4TEMAAAAv+sP/AAfQ//73v/8BgUCyv/kERfQ/4z//+c9//vOf//znP//5z3/+85///Oc///nPf/7zn//85z//+c9//vOf//zfAA==',
+    'base64',
+  );
+  const hd = Buffer.concat(Array(8).fill(hdTile));
+  const box = {
+    width: 512,
+    height: 4120,
+    tiles: parts.map((t) => t.length),
+    hdTiles: Array(8).fill(hdTile.length),
+  };
+  const commit = () => send(new TextEncoder().encode(JSON.stringify([box])), `id=${id}&index=1`);
+  const regular = `id=${id}&zoom=1`;
+  const high = `${regular}&hd=1`;
+  expect(
+    (await send(createCanvas(224, 1800).encodeSync('webp', 90), `id=${id}&page=1`)).status,
+  ).toBe(200);
+  expect((await send(hd, regular)).status).toBe(422);
+  expect((await send(pack, high)).status).toBe(422);
+  expect((await send(pack, regular)).status).toBe(200);
+  expect((await commit()).status).toBe(422);
+  expect((await send(hd, high)).status).toBe(200);
+  expect((await commit()).status).toBe(200);
+  expect(state.objects.has(`${key}.p1.hd.zoom`)).toBe(true);
+  await removeStored(key);
+  expect(state.objects.size).toBe(0);
+});

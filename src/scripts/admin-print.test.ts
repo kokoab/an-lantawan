@@ -12,11 +12,12 @@ vi.mock('./print-zoom', () => ({
   async createZoomPages(
     _: File,
     signal: AbortSignal,
-    save: (n: number, body: Blob, tiles: number[]) => Promise<void>,
+    save: (n: number, body: Blob, tiles: number[], hd: boolean) => Promise<void>,
   ) {
     for (let n = 1; n <= 4; n++) {
       signal.throwIfAborted();
-      await save(n, new Blob(['zoom']), [n, n + 1]);
+      await save(n, new Blob(['zoom']), [n, n + 1], false);
+      await save(n, new Blob(['detail']), [n + 10], true);
     }
   },
 }));
@@ -121,21 +122,30 @@ it('frees the form as soon as the PDF is saved, then sends the previews', async 
 
   const sheet = new Blob(['jpeg']);
   state.sheets[0].finish(sheet);
-  await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(10));
-  expect(sent.mock.calls.map(([url]) => url.split('&')[1])).toEqual([
+  await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(14));
+  expect(sent.mock.calls.map(([url]) => url.split('&').slice(1).join('&') || undefined)).toEqual([
     undefined,
     'page=1',
     'page=2',
     'page=3',
     'page=4',
     'zoom=1',
+    'zoom=1&hd=1',
     'zoom=2',
+    'zoom=2&hd=1',
     'zoom=3',
+    'zoom=3&hd=1',
     'zoom=4',
+    'zoom=4&hd=1',
     'index=1',
   ]);
-  expect(JSON.parse(await (sent.mock.calls[9][1].body as Blob).text())).toEqual(
-    Array.from({ length: 4 }, (_, i) => ({ width: 600, height: 900, tiles: [i + 1, i + 2] })),
+  expect(JSON.parse(await (sent.mock.calls[13][1].body as Blob).text())).toEqual(
+    Array.from({ length: 4 }, (_, i) => ({
+      width: 600,
+      height: 900,
+      tiles: [i + 1, i + 2],
+      hdTiles: [i + 11],
+    })),
   );
   expect(sent.mock.calls[0][0]).toBe('/api/admin/pdf-preview?id=7');
   expect(sent.mock.calls[0][1]).toMatchObject({ method: 'POST', body: sheet });
@@ -199,7 +209,7 @@ it('holds a save until the previews are sent, then submits once with the same bu
 
   state.sheets[0].finish(new Blob(['jpeg']));
   await vi.waitFor(() => expect(requestSubmit).toHaveBeenCalledExactlyOnceWith(submit));
-  expect(sent).toHaveBeenCalledTimes(10);
+  expect(sent).toHaveBeenCalledTimes(14);
   expect(submit.disabled).toBe(false);
   expect(parts['[data-pdf-status]'].textContent).toMatch(/optimized/);
   expect(press()).toBe(true);
@@ -249,7 +259,7 @@ it('leaves the PDF readable and never activates a partial set of pages', async (
 
 it('keeps fitted images and advertises only saved zoom packs if conversion stops', async () => {
   await saveWithPendingPreviews();
-  for (let i = 0; i < 6; i++) sent.mockResolvedValueOnce(new Response());
+  for (let i = 0; i < 7; i++) sent.mockResolvedValueOnce(new Response());
   sent.mockResolvedValueOnce(new Response(null, { status: 413 }));
   state.sheets[0].finish(new Blob(['sheet']));
   await vi.waitFor(() => expect(parts['[data-pdf-status]'].textContent).toMatch(/PDF for zoom/));
