@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { isPhotoWidth, variantKey } from '../../core/media';
+import { isPageAsset } from '../../core/page-images';
 import { byteRange } from '../../core/reader';
 import { isTurnSheetKey } from '../../core/turn-sheet';
 
@@ -29,9 +30,9 @@ export const GET: APIRoute = async ({ params, request, url, locals }) => {
   const range = incoming.get('Range');
   const condition = incoming.get('If-None-Match');
   // A PDF's page previews are always checked against R2: kept copies would outlive the PDF.
-  const isTurnSheet = isTurnSheetKey(key);
+  const isPreview = isTurnSheetKey(key) || isPageAsset(key);
   const cacheable =
-    method === 'GET' && !range && !condition && !isTurnSheet && !/\.(pdf|mp3|wav)$/i.test(key);
+    method === 'GET' && !range && !condition && !isPreview && !/\.(pdf|mp3|wav)$/i.test(key);
   const cache = (caches as unknown as { default: Cache }).default;
   if (cacheable) {
     const cached = await cache.match(request);
@@ -66,7 +67,7 @@ export const GET: APIRoute = async ({ params, request, url, locals }) => {
   const maxAge = copy && !variant ? `public, max-age=${DAY}` : `public, max-age=${YEAR}, immutable`;
   const headers = new Headers({
     'Content-Type': object.httpMetadata?.contentType ?? TYPES[ext] ?? 'application/octet-stream',
-    'Cache-Control': isTurnSheet ? 'private, no-cache' : maxAge,
+    'Cache-Control': isPreview ? 'private, no-cache' : maxAge,
     'Accept-Ranges': 'bytes',
     ETag: object.httpEtag,
     'X-Content-Type-Options': 'nosniff',

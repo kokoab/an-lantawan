@@ -12,6 +12,7 @@ import Prev from '../../assets/icons/reader/Previous.svg';
 import Full from '../../assets/icons/reader/ReadFullScreen.svg';
 import Minus from '../../assets/icons/reader/ZoomOut.svg';
 import Link from '../../assets/icons/social/link.svg';
+import type { PageBox } from '../../core/reader';
 import { mediaUrl } from '../../lib/urls';
 import '../../styles/reader.css';
 
@@ -24,12 +25,13 @@ interface Props {
   audioKey: string | null;
   pageTurn: string;
   preview?: boolean;
+  boxes?: PageBox[];
 }
 const { title, siteName, pdfKey, backgroundColor, backgroundKey, audioKey, pageTurn, preview } =
   Astro.props;
 const pdf = mediaUrl(pdfKey);
 ---
-<section class:list={['reader',{preview}]} data-reader data-effect={pageTurn} data-color={backgroundColor} data-url={pdf} aria-label={title}>
+<section class:list={['reader',{preview}]} data-reader data-boxes={Astro.props.boxes && JSON.stringify(Astro.props.boxes)} data-effect={pageTurn} data-color={backgroundColor} data-url={pdf} aria-label={title}>
   <header>
     {!preview && <a href="/print" class="reader-back" aria-label="Back to all print issues"><Back /><span>{siteName}</span></a>}
     {preview ? <span class="reader-title">{title}</span> : <h1 class="reader-title">{title}</h1>}

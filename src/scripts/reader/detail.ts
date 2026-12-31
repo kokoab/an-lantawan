@@ -98,8 +98,9 @@ async function renderCrop(
   draw: () => void,
 ) {
   const { canvas } = region;
-  const { page } = sheet;
   try {
+    const page = 'pdfPage' in sheet.page ? await sheet.page.pdfPage() : sheet.page;
+    signal.throwIfAborted();
     const viewport = page.getViewport({
       scale: sheet.width / page.getViewport({ scale: 1 }).width,
     });

@@ -708,7 +708,8 @@ function mount(root: HTMLElement) {
     const url = root.dataset.url;
     const compact =
       singlePage(canvas.clientWidth) || window.matchMedia?.('(pointer: coarse)').matches;
-    const current = openPdf(url, compact);
+    const boxes = !preview && root.dataset.boxes ? JSON.parse(root.dataset.boxes) : undefined;
+    const current = openPdf(url, compact, boxes);
     task = current;
     try {
       const pdf = await current.promise;

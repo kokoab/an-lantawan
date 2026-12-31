@@ -1,4 +1,3 @@
-import type { PDFPageProxy } from 'pdfjs-dist';
 import { fitPages, type PageBox } from '../../core/reader';
 import {
   TURN_COLUMNS,
@@ -43,7 +42,7 @@ export async function loadTurnSheet(url: string, count: number, compact = false)
   }
 }
 
-export function turnPreview(image: TurnSheet, pages: PDFPageProxy[], area: PageBox): Sheet[] {
+export function turnPreview(image: TurnSheet, pages: Sheet['page'][], area: PageBox): Sheet[] {
   const scale = 'naturalWidth' in image ? 1 : image.width / (TURN_COLUMNS * TURN_WIDTH);
   const boxes = pages.map((page) => page.getViewport({ scale: 1 }));
   const fitted = fitPages(boxes, area);

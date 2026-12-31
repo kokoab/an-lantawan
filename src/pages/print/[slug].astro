@@ -1,5 +1,9 @@
 ---
+import { env } from 'cloudflare:workers';
 import Reader from '../../components/print/Reader.astro';
+import { pageBoxes, pageImageKey, pageIndexKey } from '../../core/page-images';
+import { parsePage } from '../../core/paging';
+import { spread } from '../../core/reader';
 import { settingDefaults } from '../../core/settings';
 import { db } from '../../db/client';
 import { getIssue } from '../../db/queries/issues';
@@ -15,7 +19,19 @@ const [issue, settings] = await Promise.all([
 ]);
 if (!issue) return Astro.rewrite('/404');
 const siteName = settings['site.name'];
+const boxes = await env.MEDIA.get(pageIndexKey(issue.pdfKey))
+  .then(async (index) =>
+    index && index.size <= 8192 ? pageBoxes(await index.json(), issue.pages) : undefined,
+  )
+  .catch(() => undefined);
+const start = Math.min(parsePage(Astro.url.searchParams.get('page')) ?? 1, boxes?.length ?? 1);
+const opening = boxes ? spread(start, boxes.length, false) : [];
 ---
 <Base title={`${issue.title} · ${siteName}`} description={issue.description ?? `${siteName}, ${formatMonth(issue.publishedOn)}`} image={issue.coverKey ? mediaUrl(issue.coverKey) : undefined} themeColor="#111111">
-  <main><Reader {...issue} siteName={siteName} /></main>
+  <Fragment slot="head">
+    {opening.map(n => (
+      <link rel="preload" as="image" fetchpriority="high" media={n === start ? undefined : '(min-width: 768px)'} href={mediaUrl(pageImageKey(issue.pdfKey, n))} />
+    ))}
+  </Fragment>
+  <main><Reader {...issue} boxes={boxes} siteName={siteName} /></main>
 </Base>

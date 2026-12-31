@@ -89,3 +89,74 @@ it.each([
   expect(sheet.height).toBeCloseTo(844, 6);
   expect(sheet.width).toBeCloseTo((844 * box.width) / box.height, 6);
 });
+
+it('loads a shared page as artwork and opens the PDF only for detail', async () => {
+  const drawImage = vi.fn();
+  const cleanup = vi.fn();
+  const getPage = vi.fn(async () => ({ cleanup }));
+  const destroy = vi.fn();
+  open.mockClear().mockReturnValue({ promise: Promise.resolve({ getPage }), destroy });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage }) }) });
+  vi.stubGlobal(
+    'Image',
+    class {
+      async decode() {}
+    },
+  );
+  const task = openPdf('/media/issue.pdf', true, [
+    { width: 200, height: 300 },
+    { width: 600, height: 300 },
+  ]);
+  const doc = await task.promise;
+  const [sheet] = await rasterize(
+    doc,
+    [2],
+    { width: 300, height: 600 },
+    2,
+    new AbortController().signal,
+  );
+  expect(sheet).toMatchObject({ number: 2, width: 300, height: 150 });
+  expect(drawImage).toHaveBeenCalledWith(
+    expect.objectContaining({ src: '/media/issue.pdf.p2.webp' }),
+    0,
+    0,
+    600,
+    300,
+  );
+  expect(open).not.toHaveBeenCalled();
+  if (!('pdfPage' in sheet.page)) throw new Error('Expected an image page');
+  await sheet.page.pdfPage();
+  await sheet.page.pdfPage();
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(getPage).toHaveBeenCalledWith(2);
+  sheet.page.cleanup();
+  expect(cleanup).toHaveBeenCalledOnce();
+  await task.destroy();
+  expect(destroy).toHaveBeenCalledOnce();
+});
+
+it('renders the original when a page image is unavailable', async () => {
+  const render = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }));
+  const getPage = vi.fn(async () => ({ getViewport: () => ({ width: 200, height: 300 }), render }));
+  open.mockClear().mockReturnValue({ promise: Promise.resolve({ getPage }), destroy: vi.fn() });
+  vi.stubGlobal('document', { createElement: () => ({}) });
+  vi.stubGlobal(
+    'Image',
+    class {
+      async decode() {
+        throw new Error('missing');
+      }
+    },
+  );
+  const task = openPdf('/media/issue.pdf', false, [{ width: 200, height: 300 }]);
+  await rasterize(
+    await task.promise,
+    [1],
+    { width: 200, height: 300 },
+    1,
+    new AbortController().signal,
+  );
+  expect(render).toHaveBeenCalledOnce();
+  expect(getPage).toHaveBeenCalledWith(1);
+  await task.destroy();
+});

@@ -8,6 +8,7 @@ import {
 import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { fitPages, type PageBox } from '../../core/reader';
 import { type Detail, renderTask } from './detail';
+import { drawPageImage, type ImagePage, imageDocument } from './page-images';
 
 GlobalWorkerOptions.workerSrc = worker;
 
@@ -26,23 +27,24 @@ const pdfOptions = {
   canvasMaxAreaInBytes: 32 * 1024 * 1024,
 };
 
-export function openPdf(url: string, compact = false) {
+export function openPdf(url: string, compact = false, boxes?: PageBox[]) {
   // Small reads avoid pulling half a megabyte for each scattered font or index.
   // PDF.js still combines contiguous chunks and handles servers without byte ranges.
   const rangeChunkSize = compact ? 128 * 1024 : pdfOptions.rangeChunkSize;
-  return getDocument({ ...pdfOptions, url, rangeChunkSize });
+  const open = () => getDocument({ ...pdfOptions, url, rangeChunkSize });
+  return boxes ? imageDocument(url, boxes, open) : open();
 }
 
 export interface Sheet extends PageBox {
   canvas: HTMLCanvasElement;
   number: number;
-  page: PDFPageProxy;
+  page: PDFPageProxy | ImagePage;
   detail?: Detail;
   preview?: boolean;
 }
 
 export async function rasterize(
-  doc: PDFDocumentProxy,
+  doc: Pick<PDFDocumentProxy, 'numPages'> & { getPage(n: number): Promise<Sheet['page']> },
   numbers: number[],
   area: PageBox,
   density: number,
@@ -61,7 +63,8 @@ export async function rasterize(
         Math.sqrt(5_000_000 / (width * height)),
         8192 / Math.max(width, height),
       );
-      const viewport = page.getViewport({ scale: (width * ratio) / boxes[index].width });
+      const scale = (width * ratio) / boxes[index].width;
+      const viewport = page.getViewport({ scale });
       const canvas = document.createElement('canvas');
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -76,7 +79,20 @@ export async function rasterize(
         0,
       ];
       try {
-        await renderTask(page.render({ canvas, viewport, transform }), signal);
+        if ('imageUrl' in page) {
+          try {
+            await drawPageImage(page.imageUrl, canvas, signal);
+            return { canvas, width, height, number: page.pageNumber, page };
+          } catch {
+            signal.throwIfAborted();
+          }
+        }
+        const source = 'pdfPage' in page ? await page.pdfPage() : page;
+        signal.throwIfAborted();
+        await renderTask(
+          source.render({ canvas, viewport: source.getViewport({ scale }), transform }),
+          signal,
+        );
         return { canvas, width, height, number: page.pageNumber, page };
       } catch (error) {
         canvas.width = canvas.height = 0;

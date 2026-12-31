@@ -10,6 +10,7 @@ import {
   variantKey,
   variantWidths,
 } from '../core/media';
+import { pageAssetKeys } from '../core/page-images';
 import { turnSheetKey } from '../core/turn-sheet';
 import type { Db } from '../db/client';
 import { insertMedia } from '../db/queries/admin/media';
@@ -134,7 +135,12 @@ async function storeCopies(key: string, bytes: Uint8Array, width: number | null,
 
 /** Removes a file and its smaller copies from R2. Its database row is deleted separately. */
 export async function removeStored(key: string) {
-  await env.MEDIA.delete([key, turnSheetKey(key), ...PHOTO_WIDTHS.map((w) => variantKey(key, w))]);
+  await env.MEDIA.delete([
+    key,
+    turnSheetKey(key),
+    ...pageAssetKeys(key),
+    ...PHOTO_WIDTHS.map((w) => variantKey(key, w)),
+  ]);
 }
 
 /**
