@@ -14,6 +14,7 @@ export async function renderTask(task: RenderTask, signal: AbortSignal) {
 }
 
 export interface Detail {
+  fromTiles?: boolean;
   canvas: HTMLCanvasElement;
   x: number;
   y: number;
@@ -127,6 +128,7 @@ async function renderCrop(
         signal,
         progress,
       );
+      region.fromTiles = true;
       show();
       return;
     } catch {

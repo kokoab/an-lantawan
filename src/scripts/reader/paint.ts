@@ -210,6 +210,7 @@ export interface Turn {
   corner: number;
   lift: number;
   settle?: number;
+  freeDrag?: boolean;
   release?: { progress: number; lift: number; visibleLift: number };
 }
 

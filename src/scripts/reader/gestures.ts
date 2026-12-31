@@ -108,12 +108,14 @@ export function gestures(
       draw();
     } else if (moved && (direction || Math.abs(dx) > Math.abs(first.clientY - e.clientY))) {
       direction ||= Math.sign(dx);
-      const corner = centre(first)[1] < 0 ? -1 : 1;
+      const [x, y] = centre(first);
+      const corner = y < 0 ? -1 : 1;
       const elapsed = Math.max(1, e.timeStamp - last);
       const velocity = (direction * (prev.clientX - e.clientX)) / elapsed;
       speed += (velocity - speed) * Math.min(1, elapsed / 45);
       last = e.timeStamp;
       drag(direction, {
+        origin: { x, y },
         distance: Math.max(0, direction * dx),
         lift: corner * (first.clientY - e.clientY),
         corner,

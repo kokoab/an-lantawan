@@ -29,6 +29,7 @@ function mount(root: HTMLElement) {
   let pages: Sheet[] = [];
   let turnImage: TurnSheet | undefined;
   let single = false;
+  let sideTools = false;
   let revision = 0;
   let loading = false;
   let fitting = false;
@@ -115,6 +116,11 @@ function mount(root: HTMLElement) {
   };
   const draw = () => {
     const count = doc?.numPages ?? 1;
+    // Restore contrast after tile resampling. CSS also works on WebKit,
+    // which does not apply SVG filters in the 2D canvas context.
+    if (view.zoom > 1) {
+      canvas.style.filter = pages.some((p) => p.detail?.fromTiles) ? 'url(#reader-detail)' : '';
+    }
     paint(canvas, pages, view, count, turn);
     if (!turn && peek?.progress) paintCorner(canvas, pages, view, count, peek);
   };
@@ -125,16 +131,17 @@ function mount(root: HTMLElement) {
     detailJob?.abort();
     detailJob = undefined;
   };
-  const refine = () => {
+  const refine = (delay = 40) => {
     cancelDetail();
     if (view.zoom === 1) {
+      canvas.style.filter = '';
       for (const sheet of pages) clearDetail(sheet);
       return;
     }
     detailTimer = window.setTimeout(() => {
       detailJob = new AbortController();
       sharpen(canvas, pages, view, detailJob.signal, draw);
-    }, 40);
+    }, delay);
   };
   const show = (message: string) => {
     find('[data-message]').textContent = message;
@@ -268,6 +275,21 @@ function mount(root: HTMLElement) {
   };
   const singlePage = (width: number) =>
     preview ? root.classList.contains('phone') || width < 480 : width < 768;
+  // Only raise the backing-store budget while reading a magnified desktop crop.
+  // Turns and phones keep their smaller memory budget.
+  const surfaceRatio = (zoomed: boolean) => {
+    const { width, height, dpr } = size;
+    const budget = sideTools && zoomed ? 9_600_000 : 6_000_000;
+    return Math.min(dpr, 2, Math.sqrt(budget / (width * height)));
+  };
+  const sizeSurface = () => {
+    const { width, height } = size;
+    const ratio = surfaceRatio(view.zoom > 1);
+    const w = Math.round(width * ratio);
+    const h = Math.round(height * ratio);
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  };
   const layout = async () => {
     cancelDetail();
     const width = canvas.clientWidth;
@@ -280,14 +302,14 @@ function mount(root: HTMLElement) {
     select(selected);
     // Floating tools occupy the side margins only on roomy screens.
     const gutter = Number.parseFloat(getComputedStyle(root).getPropertyValue('--reader-gutter'));
+    sideTools = !preview && !single && gutter > 8;
     const inset = preview ? (single ? 13 : width * 0.08) : gutter || 8;
     const vertical = preview ? (single ? 12 : 30) : Math.min(32, height * 0.03);
     area = {
       width: Math.max(1, width - 2 * inset),
       height: Math.max(1, height - 2 * vertical),
     };
-    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(6_000_000 / (width * height)));
-    density = Math.max(1.5, ratio);
+    density = Math.max(1.5, surfaceRatio(false));
     evict();
     fitting = loading = true;
     try {
@@ -297,8 +319,7 @@ function mount(root: HTMLElement) {
       fitting = loading = false;
       cancelDetail();
       release(pages, result);
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
+      sizeSurface();
       pages = result;
       if (preview && pages[0].number === 1) {
         const thumbnail = document.querySelector<HTMLCanvasElement>('[data-reader-cover]');
@@ -327,6 +348,7 @@ function mount(root: HTMLElement) {
     if (pages[0]?.preview && !cache.has(pages[0].number)) void upgrade(pages);
     const before = view.zoom;
     view.zoom = Math.max(1, Math.min(4, value));
+    if (sideTools && (before === 1) !== (view.zoom === 1)) sizeSurface();
     view.x = view.zoom === 1 ? 0 : x - ((x - dx - view.x) * view.zoom) / before;
     view.y = view.zoom === 1 ? 0 : y - ((y - dy - view.y) * view.zoom) / before;
     find('[data-reset]').textContent = `${Math.round(view.zoom * 100)}%`;
@@ -336,7 +358,9 @@ function mount(root: HTMLElement) {
     mobileZoom.title = view.zoom === 1 ? 'Zoom in' : 'Fit to window';
     mobileZoom.setAttribute('aria-label', mobileZoom.title);
     root.classList.toggle('zoomed', view.zoom > 1);
-    refine();
+    // A zoom hitting the stop has no larger scale to debounce. Panning
+    // and intermediate zoom steps can still coalesce their requests.
+    refine(view.zoom === 4 && before < 4 ? 0 : 40);
     draw();
   };
   const finish = (commit: boolean, velocity = 0) => {
@@ -360,7 +384,12 @@ function mount(root: HTMLElement) {
     const width = front.width;
     const flip = active.effect === 'flip';
     const held = pull && flip ? turnCurl(front, active, canvas.clientHeight) : undefined;
-    const constrained = held && commit && (held.tilt > 0 || initial - held.progress > 0.001);
+    const constrained =
+      held &&
+      commit &&
+      (held.tilt > 0 ||
+        initial - held.progress > 0.001 ||
+        (active.freeDrag && held.lift > width * 0.25));
     const centering = commit && pull && !single && (pages.length === 1 || active.next.length === 1);
     const elapsed = pull ? 0 : start - started;
     const duration = flip
@@ -420,8 +449,20 @@ function mount(root: HTMLElement) {
     if (!pull) return;
     const width = pages[active.direction > 0 ? pages.length - 1 : 0].width;
     const travel = active.effect === 'flip' ? width * 2 : canvas.clientWidth * 0.55;
-    active.progress = Math.min(0.999, (pull.distance + grip.distance) / travel);
-    active.lift = Math.max(autoLift(width, active.progress) * 0.35, pull.lift + grip.lift);
+    active.freeDrag = sideTools && active.effect === 'flip';
+    const origin = active.freeDrag && pull.origin;
+    const start = origin ? cornerAt(pages, origin.x, origin.y) : undefined;
+    let distance = pull.distance + grip.distance;
+    let lift = pull.lift + grip.lift;
+    const cornerGrab = start?.direction === active.direction;
+    if (cornerGrab) {
+      // Ease from a hovering fold to the pointer without jumping on pickup.
+      const blend = Math.min(1, pull.distance / Math.max(80, 2 * start.down));
+      distance += (start.across - grip.distance) * blend;
+      lift += (start.down - grip.lift) * blend;
+    }
+    active.progress = Math.min(0.999, distance / travel);
+    active.lift = Math.max(cornerGrab ? 0 : autoLift(width, active.progress) * 0.35, lift);
     active.corner = pull.corner;
     active.settle = 0;
   };

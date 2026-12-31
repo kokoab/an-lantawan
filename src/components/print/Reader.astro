@@ -31,6 +31,11 @@ const { title, siteName, pdfKey, backgroundColor, backgroundKey, audioKey, pageT
 const pdf = mediaUrl(pdfKey);
 ---
 <section class:list={['reader',{preview}]} data-reader data-boxes={Astro.props.boxes && JSON.stringify(Astro.props.boxes)} data-effect={pageTurn} data-color={backgroundColor} data-url={pdf} aria-label={title}>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <filter id="reader-detail" color-interpolation-filters="sRGB">
+      <feConvolveMatrix order="3" kernelMatrix="0 -0.25 0 -0.25 2 -0.25 0 -0.25 0" preserveAlpha="true" />
+    </filter>
+  </svg>
   <header>
     {!preview && <a href="/print" class="reader-back" title={`Back to ${siteName} print issues`} aria-label="Back to all print issues"><Back /></a>}
     {preview ? <span class="reader-title">{title}</span> : <h1 class="reader-title">{title}</h1>}

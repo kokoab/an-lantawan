@@ -174,3 +174,43 @@ describe('page curl', () => {
     expect(turnDuration(0.5, 0, 1, 450)).toBe(rest);
   });
 });
+
+describe('dragging on the full-height desktop stage', () => {
+  const page = { width: 690, height: 976 } as Sheet;
+  function held(dx: number, dy: number) {
+    const turn: Turn = {
+      direction: 1,
+      corner: -1,
+      progress: dx / 1380,
+      lift: dy,
+      next: [page, page],
+      single: false,
+      effect: 'flip',
+      settle: 0,
+      freeDrag: true,
+    };
+    return turnCurl(page, turn, 1038);
+  }
+
+  it.each([
+    [952, 381],
+    [1104, 449],
+    [1159, 459],
+  ])('keeps the free corner at the pointer through a %i by %i pull', (dx, dy) => {
+    const shape = held(dx, dy);
+    expect(shape.progress * 1380).toBeCloseTo(dx);
+    expect(shape.visibleLift).toBeCloseTo(dy);
+    expect(shape.tilt).toBe(0);
+    expect(shape.radius).toBeGreaterThan(0);
+  });
+
+  it('keeps the spine connected when the pointer goes beyond the reach of the paper', () => {
+    for (let dx = 1; dx < 1380; dx += 19)
+      for (const dy of [0, 25, 310, 488, 965]) {
+        const shape = held(dx, dy);
+        const { crease, ny, radius, visibleLift, progress } = shape;
+        expect(crease - 488 * ny).toBeGreaterThanOrEqual((Math.PI * radius) / 2 - 1e-8);
+        expect(Math.hypot(1380 * progress - 690, visibleLift)).toBeLessThanOrEqual(690.00001);
+      }
+  });
+});

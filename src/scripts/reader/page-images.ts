@@ -78,6 +78,17 @@ export async function drawPageImage(url: string, canvas: HTMLCanvasElement, sign
     image.src = url;
     await image.decode();
     signal.throwIfAborted();
+    // Avoid resampling the artwork twice on its way to the screen.
+    // Keep small fitted pages within their original bitmap budget.
+    if (
+      image.naturalWidth &&
+      image.naturalHeight &&
+      image.naturalWidth <= canvas.width * 1.25 &&
+      image.naturalHeight <= canvas.height * 1.25
+    ) {
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+    }
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No canvas available');
     context.imageSmoothingQuality = 'high';

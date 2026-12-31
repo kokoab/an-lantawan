@@ -25,7 +25,7 @@ export function cornerAt(pages: Sheet[], x: number, y: number) {
   if (across > Math.min(ACROSS, free.sheet.width / 4)) return;
   if (down > Math.min(DOWN, free.sheet.height / 4)) return;
   if (across < -ROUNDING || down < -ROUNDING) return;
-  return { direction, corner: y < 0 ? -1 : 1 };
+  return { direction, corner: y < 0 ? -1 : 1, across, down };
 }
 
 /** A fully lifted corner, folded at 45 degrees. */

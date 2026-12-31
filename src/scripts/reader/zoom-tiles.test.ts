@@ -50,9 +50,12 @@ it('uses the byte range of the visible tile, reuses it on pan and releases decod
 it('draws adjacent regions edge to edge without fetching off-screen tiles', async () => {
   const { zoom, read, drawImage } = setup();
   await zoom(800, 0);
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(read.mock.calls[0][1].headers).toEqual({ Range: 'bytes=0-61' });
   expect(drawImage).toHaveBeenCalledWith(expect.anything(), -800, 0, 1024, 1024);
   expect(drawImage).toHaveBeenCalledWith(expect.anything(), 224, 0, 1024, 1024);
+  await zoom(1024, 0);
+  expect(read).toHaveBeenCalledTimes(1);
 });
 it('rejects an unbounded response and stops fetching on cancellation', async () => {
   const { zoom, read, controller, drawImage } = setup();
@@ -114,3 +117,79 @@ it.each([true, false])(
     expect(draw).toHaveBeenCalledTimes(cancel ? 0 : 1);
   },
 );
+
+it('loads just one resolution and recovers from an unavailable high-resolution file', async () => {
+  const { read, cache, controller } = setup();
+  const render = zoomRenderer('/a.pdf', 2, { ...box, hdTiles: Array(32).fill(60) }, cache);
+  const canvas = {
+    width: 200,
+    height: 200,
+    getContext: () => ({ drawImage: vi.fn() }),
+  } as unknown as HTMLCanvasElement;
+  const zoom = (h: number) => render?.(canvas, h / 2, h, 0, 0, controller.signal);
+  await zoom(4120);
+  expect(read.mock.calls[0][0]).toBe('/a.pdf.p2.zoom');
+  await zoom(7806);
+  expect(read.mock.calls[1][0]).toBe('/a.pdf.p2.hd.zoom');
+  expect(read).toHaveBeenCalledTimes(2);
+  cache.clear();
+  read.mockResolvedValueOnce(new Response(null, { status: 404 }));
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1024, height: 1024, close: vi.fn() }));
+  await zoom(7806);
+  expect(read.mock.calls.slice(2).map(([url]) => url)).toEqual([
+    '/a.pdf.p2.hd.zoom',
+    '/a.pdf.p2.zoom',
+  ]);
+});
+
+it.each([false, true])(
+  'draws the center of a heavy row before fetching its neighbors (cancel=%s)',
+  async (cancel) => {
+    const { read, controller, cache, drawImage, close } = setup();
+    const canvas = {
+      width: 3072,
+      height: 1024,
+      getContext: () => ({ drawImage }),
+    } as unknown as HTMLCanvasElement;
+    const render = zoomRenderer('/a.pdf', 2, { ...box, hdTiles: Array(32).fill(300000) }, cache);
+    const progress = vi.fn(() => {
+      if (drawImage.mock.calls.length === 1 && cancel) controller.abort();
+    });
+    const zoom = () => render?.(canvas, 4096, 8192, 0, 0, controller.signal, progress);
+    const pending = zoom();
+    const initialRequests = read.mock.calls.slice();
+    if (cancel) await expect(pending).rejects.toThrow();
+    else await pending;
+    expect(initialRequests).toHaveLength(1);
+    expect(initialRequests[0][1].headers).toEqual({ Range: 'bytes=300000-599999' });
+    if (cancel) {
+      expect(read).toHaveBeenCalledOnce();
+      expect(close).toHaveBeenCalledOnce();
+      return;
+    }
+    expect(drawImage.mock.calls[0][1]).toBe(1024);
+    expect(read.mock.calls.slice(1).map(([, init]) => init.headers)).toEqual([
+      { Range: 'bytes=0-299999' },
+      { Range: 'bytes=600000-899999' },
+    ]);
+    expect(progress).toHaveBeenCalledTimes(3);
+    await zoom();
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(close).toHaveBeenCalledTimes(6);
+  },
+);
+
+it('prioritizes the center even when a narrow crop has only one photo tile per row', async () => {
+  const { read, cache, controller, drawImage } = setup();
+  const canvas = {
+    width: 400,
+    height: 3072,
+    getContext: () => ({ drawImage }),
+  } as unknown as HTMLCanvasElement;
+  const render = zoomRenderer('/a.pdf', 2, { ...box, tiles: Array(15).fill(800000) }, cache);
+  const pending = render?.(canvas, 2060, 4120, 0, 0, controller.signal);
+  expect(read).toHaveBeenCalledOnce();
+  await pending;
+  expect(drawImage.mock.calls.map((call) => call[2])).toEqual([1024, 0, 2048]);
+  expect(read).toHaveBeenCalledTimes(3);
+});

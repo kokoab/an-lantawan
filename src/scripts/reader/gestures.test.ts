@@ -11,6 +11,7 @@ function setup() {
     view.zoom = n;
   });
   const step = vi.fn();
+  const drag = vi.fn();
   const finish = vi.fn();
   const hover = vi.fn();
   gestures(
@@ -18,7 +19,7 @@ function setup() {
     view,
     zoom,
     vi.fn(),
-    vi.fn(),
+    drag,
     finish,
     vi.fn(),
     step,
@@ -34,7 +35,7 @@ function setup() {
     canvas.dispatchEvent(event);
     return event.defaultPrevented;
   };
-  return { send, zoom, step, finish, hover };
+  return { send, zoom, step, finish, hover, drag };
 }
 
 it('takes over only Ctrl-wheel, anchored to the cursor inside the reader', () => {
@@ -88,4 +89,17 @@ it('reports an idle mouse from the canvas centre, never a touch or a pressed but
   expect(step).toHaveBeenCalledOnce();
   send('pointerleave', { pointerId: 1, pointerType: 'mouse' });
   expect(hover).toHaveBeenCalledExactlyOnceWith();
+});
+
+it('keeps the original pointer position when a lifted corner is dragged across the binding', () => {
+  const { send, drag } = setup();
+  send('pointerdown', { pointerId: 1, clientX: 600, clientY: 50 });
+  send('pointermove', { pointerId: 1, clientX: 500, clientY: 90 });
+  send('pointermove', { pointerId: 1, clientX: 100, clientY: 250 });
+  expect(drag).toHaveBeenLastCalledWith(1, {
+    origin: { x: 290, y: -170 },
+    distance: 500,
+    lift: 200,
+    corner: -1,
+  });
 });

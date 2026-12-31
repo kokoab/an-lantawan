@@ -6,6 +6,7 @@ export interface Pull {
   distance: number;
   lift: number;
   corner: number;
+  origin?: { x: number; y: number };
 }
 
 function projectPull(width: number, height: number, progress: number, lift: number) {
@@ -36,11 +37,28 @@ function projectPull(width: number, height: number, progress: number, lift: numb
   return { progress: dx / (2 * width), lift: dy };
 }
 
+// With the controls beside the book, the far edge can leave the viewport.
+// Keep the held corner within one page width of its binding, leaving a
+// small allowance for the curved rim when the paper is pulled taut.
+function freePull(width: number, progress: number, lift: number) {
+  const offset = width * (2 * progress - 1);
+  const dy = Math.max(0, lift);
+  const reach = Math.hypot(offset, dy);
+  const limit = width - Math.min(width * 0.015, (width - Math.abs(offset)) / 4);
+  if (reach <= limit) return { progress, lift: dy };
+  const scale = limit / reach;
+  return { progress: (1 + (offset * scale) / width) / 2, lift: dy * scale };
+}
+
 export function turnCurl(front: Sheet, turn: Turn, stageHeight: number) {
   const { next, direction, progress, lift, single, release } = turn;
   const back = single ? undefined : next[direction > 0 ? 0 : next.length - 1];
   const width = front.width + ((back?.width ?? front.width) - front.width) * progress;
   const height = front.height + ((back?.height ?? front.height) - front.height) * progress;
+  if (turn.freeDrag) {
+    const shape = curl(width, height, progress, lift, release ?? freePull(width, progress, lift));
+    return { ...shape, tilt: 0, visibleLift: shape.lift };
+  }
   let pose = projectSheet(width, height, stageHeight, progress, lift, release);
   if (release || turn.settle !== 0 || pose.visibleLift >= lift) return pose;
 
@@ -96,11 +114,9 @@ export function curl(
   height: number,
   progress: number,
   lift: number,
-  release?: Turn['release'],
+  // A released corner already lies on the sheet. Never project it twice.
+  position = projectPull(width, height, progress, lift),
 ) {
-  // Released coordinates already lie on the sheet. Projecting again would
-  // apply the hand constraint twice and throw the corner back on release.
-  const position = release ?? projectPull(width, height, progress, lift);
   const dx = 2 * width * position.progress;
   const dy = position.lift;
   const length = Math.hypot(dx, dy);
