@@ -1,0 +1,1 @@
+[Page Turn (1) by OwlStorm](https://freesound.org/people/OwlStorm/sounds/151220/) is released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The reader uses a 390 ms mono edit with an equalized rustle and a short fade.

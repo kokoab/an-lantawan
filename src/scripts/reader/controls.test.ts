@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import turnSound from '../../assets/audio/paper-turn.mp3?url';
 import { setupControls } from './controls';
 
 afterEach(() => {
@@ -87,7 +88,7 @@ function fixture(preview = false, withMusic = false, firstStatus = 200) {
 it('preloads once and retriggers immediately for every turn with short, low-gain crossfades', async () => {
   const { turn, ctx, fetch, decode, buffer } = fixture();
   await vi.advanceTimersByTimeAsync(0);
-  expect(fetch).toHaveBeenCalledWith('/audio/page-turn.mp3');
+  expect(fetch).toHaveBeenCalledWith(turnSound);
   expect(decode).toHaveBeenCalledOnce();
   expect(ctx.createBufferSource).not.toHaveBeenCalled();
   for (const time of [0, 0.12, 0.24, 0.36]) {

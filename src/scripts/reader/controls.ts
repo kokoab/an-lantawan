@@ -1,10 +1,11 @@
+import turnSound from '../../assets/audio/paper-turn.mp3?url';
 import { required } from './dom';
 
 const turnGain = 0.2;
 
 // Decode in parallel with output setup, without requiring autoplay permission.
 async function loadRustle() {
-  const response = await fetch('/audio/page-turn.mp3');
+  const response = await fetch(turnSound);
   if (response.status === 404 || response.status === 410) return null;
   if (!response.ok) throw new Error('Page sound unavailable');
   const bytes = await response.arrayBuffer();
