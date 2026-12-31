@@ -4,6 +4,7 @@ import { validateSession } from './db/queries/auth';
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './lib/auth-cookies';
 import {
   edgeCacheOf,
+  forBrowser,
   isCacheableResponse,
   PUBLIC_CACHE_CONTROL,
   publicCacheKey,
@@ -34,7 +35,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const key = edge ? publicCacheKey(context.request, Boolean(token), buildId()) : null;
   if (edge && key) {
     const kept = await edge.match(key).catch(() => undefined);
-    if (kept) return kept;
+    if (kept) return forBrowser(kept);
   }
 
   if (token) {
@@ -109,5 +110,5 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (cfContext) cfContext.waitUntil(keep);
     else await keep;
   }
-  return finished;
+  return forBrowser(finished);
 });

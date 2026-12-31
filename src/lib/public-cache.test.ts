@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   edgeCacheOf,
+  forBrowser,
   isCacheableResponse,
   PUBLIC_CACHE_CONTROL,
   publicCacheKey,
@@ -144,6 +145,8 @@ describe('pages from an older build', () => {
     expect(keyFor('build-a')).toBe(keyFor('build-a'));
     expect(keyFor('build-a')).not.toBe(keyFor('build-b'));
     expect(keyFor('build-a', '/')).not.toBe(keyFor('build-b', '/'));
+    const reader = '/print/urugyas-2025?page=4';
+    expect(keyFor('build-a', reader)).not.toBe(keyFor('build-b', reader));
   });
 
   it('are kept apart from every real address, so a build id cannot be read as a page', () => {
@@ -154,6 +157,40 @@ describe('pages from an older build', () => {
 
   it('are not kept at all when the build has no id', () => {
     expect(keyFor('')).toBeUndefined();
+  });
+});
+
+describe('the response sent to the browser', () => {
+  it.each([PUBLIC_CACHE_CONTROL, 'public, max-age=14400, s-maxage=60'])(
+    'requires revalidation without changing the edge policy %s',
+    async (policy) => {
+      const page = html({
+        headers: { 'Cache-Control': policy, 'Content-Security-Policy': "default-src 'self'" },
+      });
+      const browser = forBrowser(page);
+      expect(browser.headers.get('Cache-Control')).toBe(
+        'private, no-cache, max-age=0, must-revalidate',
+      );
+      expect(page.headers.get('Cache-Control')).toBe(policy);
+      expect(browser.headers.get('Content-Security-Policy')).toBe("default-src 'self'");
+      expect(await browser.text()).toBe('<p>hi</p>');
+    },
+  );
+
+  it('also revalidates HTML that bypasses the edge cache', () => {
+    expect(forBrowser(html()).headers.get('Cache-Control')).toContain('no-cache');
+  });
+
+  it('preserves no-store pages and media cache policies', () => {
+    const admin = html({ headers: { 'Cache-Control': 'no-store' } });
+    const media = new Response(null, {
+      headers: {
+        'Content-Type': 'image/webp',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      },
+    });
+    expect(forBrowser(admin)).toBe(admin);
+    expect(forBrowser(media)).toBe(media);
   });
 });
 

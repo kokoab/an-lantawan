@@ -9,6 +9,18 @@
 const MAX_AGE_SECONDS = 60;
 export const PUBLIC_CACHE_CONTROL = `public, max-age=0, s-maxage=${MAX_AGE_SECONDS}`;
 
+/**
+ * A Cache API hit can carry the zone's browser TTL even when we stored max-age=0.
+ * Check for the latest build on every navigation, keeping the edge copy separate.
+ */
+export function forBrowser(response: Response): Response {
+  if (!response.headers.get('Content-Type')?.startsWith('text/html')) return response;
+  if (/\bno-store\b/i.test(response.headers.get('Cache-Control') ?? '')) return response;
+  const page = new Response(response.body, response);
+  page.headers.set('Cache-Control', 'private, no-cache, max-age=0, must-revalidate');
+  return page;
+}
+
 /** Paths that are private, change on every visit or take input, so are never kept. */
 const NEVER_CACHED = ['/admin', '/api', '/auth', '/media', '/sumat', '/search'];
 
