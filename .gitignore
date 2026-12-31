@@ -9,3 +9,9 @@ worker-configuration.d.ts
 
 # Local research notes and test data; kept out of this public repo
 research/
+
+# PDF.js rendering resources copied from the installed package by Astro
+/public/pdfjs/
+
+# Local sound reference only, until publication rights are confirmed
+/public/audio/page-turn.mp3

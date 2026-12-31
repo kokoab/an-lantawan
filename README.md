@@ -21,9 +21,24 @@ npx biome check --write .   # format and lint
 npx astro check             # type check
 npm test                    # logic tests
 npm run build
+npm audit --omit=dev --audit-level=high   # known vulnerabilities in what ships
 ```
 
-GitHub runs the same checks on every push.
+GitHub runs the same on every push to `main` and every pull request, as two separate jobs: `checks` (lint, types, tests, build) and `audit`. A new advisory can make `audit` fail without any code change, and it never hides the result of `checks`. `audit` only runs on those two events, so a new advisory shows up at the next push or pull request. For prompt warning, turn on Dependabot alerts (GitHub → Settings → Code security; a repository setting, not part of this repo's files).
+
+## Dependencies
+
+- Use `npm ci` for an exact copy of `package-lock.json`. Use `npm install` only when changing dependencies, and commit `package.json` and `package-lock.json` together.
+- `npm install` runs `wrangler types`, which writes `worker-configuration.d.ts`. That file is generated and not committed. Run `npx wrangler types` again after changing bindings in `wrangler.jsonc`.
+- `allowScripts` in `package.json` names the packages whose install scripts may run, by exact version (esbuild, workerd, fsevents). When an update changes one of those versions, run `npm install-scripts ls` and approve the new version, or that script is skipped with a warning.
+- `overrides` in `package.json` forces patched versions where a package inside another one pins a vulnerable version. Remove each entry once its parent catches up, then run the audit above:
+
+  | Override | Why | Remove when |
+  |---|---|---|
+  | `ws` ^8.23.4 | Both miniflare (inside wrangler) and `@cloudflare/vite-plugin` (inside the Cloudflare adapter) pin ws 8.23.1, which has denial-of-service issues | Both miniflare and `@cloudflare/vite-plugin` pin ws 8.23.4 or newer. Check with `npm explain ws` |
+  | `css-select` ^7, `css-what` ^8.1 | svgo (inside Astro) uses css-select 6 and css-what 7, which pull in a vulnerable domutils | svgo accepts css-select 7 and css-what 8.1 |
+
+- Dependabot opens update pull requests weekly. Merge one only when `checks` is green.
 
 ## Where things are
 
@@ -75,6 +90,13 @@ Cloudflare builds and deploys every push to `main`. The build settings in the Cl
 - Root directory: `/`
 - Build command: `npm run build`
 - Deploy command: `npx wrangler d1 migrations apply an-lantawan --remote && npx wrangler deploy`
+
+Cloudflare builds each push by itself and does not wait for GitHub's checks, so a red check does not stop a deploy. Nothing in this repository can change that. Branch protection is a GitHub repository setting, and the build command is a Cloudflare dashboard setting, so the repository owner has to set both up outside the code:
+
+1. GitHub → Settings → Branches (or Rules) → protect `main`: require a pull request and both the `checks` and `audit` jobs to pass before merging. Work then goes through pull requests instead of direct pushes. A new advisory then blocks merging until a dependency update or override fixes it.
+2. Optional: change the Cloudflare build command to `npm test && npm run build`, so a failing test also stops the build.
+
+Neither is set today.
 
 ## Security
 

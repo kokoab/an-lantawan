@@ -25,12 +25,14 @@
     "astro": "^7.4.4",
     "drizzle-orm": "^0.45.4",
     "image-size": "^2.0.4",
+    "pdfjs-dist": "^6.5.438",
     "svelte": "^5.57.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@biomejs/biome": "^2.6.4",
+    "@napi-rs/canvas": "1.2.1",
     "@types/node": "^26.6.6",
     "domhandler": "^6.0.1",
     "drizzle-kit": "^0.31.11",
@@ -44,7 +46,12 @@
     "esbuild@0.18.20": true,
     "esbuild@0.25.12": true,
     "esbuild@0.28.2": true,
-    "workerd@1.20261101.1": true,
+    "workerd@1.20261217.1": true,
     "fsevents@2.3.3": true
+  },
+  "overrides": {
+    "ws": "^8.23.4",
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0"
   }
 }
