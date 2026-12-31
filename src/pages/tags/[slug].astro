@@ -1,0 +1,37 @@
+---
+import StoryList from '../../components/stories/StoryList.astro';
+import { parsePage, STORIES_PER_PAGE } from '../../core/paging';
+import { db } from '../../db/client';
+import { getTagBySlug, listStoriesByTag } from '../../db/queries/stories';
+import Site from '../../layouts/Site.astro';
+
+const slug = Astro.params.slug ?? '';
+const page = parsePage(Astro.url.searchParams.get('page'));
+const tag = page ? await getTagBySlug(db, slug) : null;
+if (!tag || !page) return Astro.rewrite('/404');
+
+const tagged = await listStoriesByTag(db, tag.id, { page, perPage: STORIES_PER_PAGE });
+// A tag with no published stories has nothing to show, and neither has a page past the last.
+if (tagged.total === 0 || page > tagged.pages) return Astro.rewrite('/404');
+
+// Same layout as a section: the newest story leads on page 1, the rest fill the grid.
+const lead = page === 1 ? tagged.stories[0] : null;
+const grid = page === 1 ? tagged.stories.slice(1) : tagged.stories;
+const pageHref = (p: number) => (p === 1 ? `/tags/${tag.slug}` : `/tags/${tag.slug}?page=${p}`);
+---
+
+<Site
+  title={page === 1 ? tag.name : `${tag.name}, page ${page}`}
+  description={`Stories tagged ${tag.name} in An Lantawan.`}
+>
+  <StoryList
+    title={tag.name}
+    filters={[]}
+    lead={lead ?? null}
+    grid={grid}
+    total={tagged.total}
+    page={page}
+    pages={tagged.pages}
+    pageHref={pageHref}
+  />
+</Site>

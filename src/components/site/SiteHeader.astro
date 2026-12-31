@@ -1,7 +1,7 @@
 ---
 /**
  * Site header with the Menu panel. Desktop (≥1024px) shows the main links; phones show
- * Sumat and a menu icon. The panel has a desktop layout and a phone layout.
+ * a Print shortcut and a menu icon. The panel has a desktop layout and a phone layout.
  */
 import CloseIcon from '../../assets/icons/close.svg';
 import MenuIcon from '../../assets/icons/menu.svg';
@@ -9,21 +9,22 @@ import MenuMobileIcon from '../../assets/icons/menu-mobile.svg';
 import SearchIcon from '../../assets/icons/search.svg';
 import type { Navigation } from '../../db/queries/navigation';
 import Torch from '../Torch.astro';
+import ReadingProgress from './ReadingProgress.astro';
 import SearchField from './SearchField.astro';
+import SocialLinks from './SocialLinks.astro';
 
 interface Props {
   nav: Navigation;
   siteName: string;
   tagline: string;
   facebookUrl: string;
+  instagramUrl?: string;
   sportsfest: { name: string; status: string } | null;
-  /** Closed Sumat leaves the header: no button, no card in the menu. */
-  sumatOpen: boolean;
   /** Section slug or path of the current page, to mark its link. */
   current?: string;
 }
 
-const { nav, siteName, tagline, facebookUrl, sportsfest, sumatOpen, current } = Astro.props;
+const { nav, siteName, tagline, facebookUrl, instagramUrl = '', sportsfest, current } = Astro.props;
 const isCurrent = (href: string) => current !== undefined && href === `/${current}`;
 const ongoing = sportsfest?.status === 'ongoing';
 const sportsfestLinks = sportsfest
@@ -36,6 +37,7 @@ const sportsfestLinks = sportsfest
 ---
 
 <header class="site-header" data-menu-root>
+  <ReadingProgress />
   <div class="bar">
     <a class="lockup" href="/" aria-label={`${siteName} home`}>
       <Torch class="mark" />
@@ -60,11 +62,11 @@ const sportsfestLinks = sportsfest
         <span class="menu-closed"><MenuIcon /><span>Menu</span></span>
         <span class="menu-open">Close</span>
       </button>
-      {sumatOpen && <a class="btn btn-sunrise write" href="/sumat">Write to Sumat</a>}
+      <a class="btn btn-sunrise" href="/print">Print issues</a>
     </div>
 
     <div class="actions-phone">
-      {sumatOpen && <a class="btn btn-sunrise sumat" href="/sumat">Sumat</a>}
+      <a class="btn btn-sunrise print-link" href="/print">Print</a>
       <button class="icon-button" type="button" aria-expanded="false" aria-controls="site-menu" data-menu-toggle>
         <span class="menu-closed"><MenuMobileIcon /><span class="visually-hidden">Open menu</span></span>
         <span class="menu-open"><CloseIcon /><span class="visually-hidden">Close menu</span></span>
@@ -99,15 +101,15 @@ const sportsfestLinks = sportsfest
           <p class="group-label">The publication</p>
           {nav.publication.map((l) => <a href={l.href}>{l.label}</a>)}
         </div>
-        <div class="group">
+        {nav.write.length > 0 && <div class="group">
           <p class="group-label">Write to us</p>
           {nav.write.map((l) => <a href={l.href}>{l.label}</a>)}
-        </div>
+        </div>}
       </div>
 
       <div class="foot">
         <p>{tagline}</p>
-        <a href={facebookUrl} rel="noopener" target="_blank">Facebook</a>
+        <SocialLinks facebookUrl={facebookUrl} instagramUrl={instagramUrl} />
       </div>
     </div>
 
@@ -129,19 +131,10 @@ const sportsfestLinks = sportsfest
       <p class="group-label phone-label">The publication</p>
       <div class="phone-links">
         {nav.publication.map((l) => <a href={l.href}>{l.label}</a>)}
-        {nav.write.filter((l) => l.href !== '/sumat').map((l) => <a href={l.href}>{l.label}</a>)}
+        {nav.write.map((l) => <a href={l.href}>{l.label}</a>)}
       </div>
 
-      {
-        sumatOpen && (
-          <div class="sumat-card">
-            <p class="sumat-title">Write to the editorial team</p>
-            <a class="btn btn-primary" href="/sumat">Write to Sumat</a>
-          </div>
-        )
-      }
-
-      <a class="facebook" href={facebookUrl} rel="noopener" target="_blank">Follow {siteName} on Facebook</a>
+      <SocialLinks class="phone-social" facebookUrl={facebookUrl} instagramUrl={instagramUrl} follow layout="column" />
     </div>
   </div>
 </header>
@@ -150,18 +143,21 @@ const sportsfestLinks = sportsfest
   const root = document.querySelector<HTMLElement>('[data-menu-root]');
   const menu = root?.querySelector<HTMLElement>('[data-menu]');
   const toggles = [...(root?.querySelectorAll<HTMLButtonElement>('[data-menu-toggle]') ?? [])];
+  // What the open menu covers. Inert keeps Tab and screen readers out of it.
+  const covered = document.querySelectorAll<HTMLElement>('body > .skip-link, body > main, body > footer');
   let lastToggle: HTMLButtonElement | null = null;
 
-  function setOpen(open: boolean) {
+  function setOpen(open: boolean, { restoreFocus = true } = {}) {
     if (!root || !menu) return;
     menu.hidden = !open;
     root.toggleAttribute('data-open', open);
     document.documentElement.toggleAttribute('data-menu-open', open);
     for (const t of toggles) t.setAttribute('aria-expanded', String(open));
+    for (const el of covered) el.inert = open;
     if (open) {
       const panel = [...menu.querySelectorAll<HTMLElement>('.panel')].find((p) => p.offsetParent);
       panel?.querySelector<HTMLInputElement>('input')?.focus();
-    } else {
+    } else if (restoreFocus) {
       lastToggle?.focus();
     }
   }
@@ -175,6 +171,10 @@ const sportsfestLinks = sportsfest
   menu?.querySelector('[data-menu-close]')?.addEventListener('click', () => setOpen(false));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && menu?.hidden === false) setOpen(false);
+  });
+  // Coming back with the Back button can restore the page with the menu still open.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted && menu?.hidden === false) setOpen(false, { restoreFocus: false });
   });
 </script>
 
@@ -190,7 +190,7 @@ const sportsfestLinks = sportsfest
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 64px;
+    height: var(--header-h);
     padding-inline: 16px;
     background: var(--white);
     border-bottom: 1px solid var(--grey-300);
@@ -217,16 +217,17 @@ const sportsfestLinks = sportsfest
   .actions-phone {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 4px;
+    margin-right: -10px;
   }
-  .sumat {
+  .print-link {
     padding: 9px 16px;
   }
   .icon-button {
     display: grid;
     place-items: center;
-    width: 24px;
-    height: 24px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     border: 0;
     background: none;
@@ -244,7 +245,6 @@ const sportsfestLinks = sportsfest
 
   @media (min-width: 1024px) {
     .bar {
-      height: 76px;
       padding-inline: var(--gutter);
     }
     .lockup {
@@ -264,11 +264,11 @@ const sportsfestLinks = sportsfest
       line-height: 20px;
       letter-spacing: -0.01em;
     }
-    .main-nav a:hover,
+    .main-nav a:is(:hover, :focus-visible),
     .main-nav a[aria-current='page'] {
       text-decoration: underline;
-      text-underline-offset: 6px;
-      text-decoration-thickness: 1.5px;
+      text-underline-offset: var(--underline-offset);
+      text-decoration-thickness: var(--underline-thickness);
     }
     .actions {
       display: flex;
@@ -308,17 +308,25 @@ const sportsfestLinks = sportsfest
   /* Menu */
   .menu {
     position: fixed;
-    inset: 64px 0 0;
+    inset: var(--header-h) 0 0;
     z-index: 1;
   }
   .overlay {
     position: absolute;
     inset: 0;
     background: rgb(10 10 10 / 0.45);
+    animation: fade-in var(--t-exit) ease;
   }
   .panel {
     position: relative;
     background: var(--white);
+    animation: panel-in var(--t-exit) var(--settle);
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: translateY(-12px);
+    }
   }
   .desktop-panel {
     display: none;
@@ -331,9 +339,6 @@ const sportsfestLinks = sportsfest
     padding: 48px 24px 67px;
   }
   @media (min-width: 1024px) {
-    .menu {
-      inset: 76px 0 0;
-    }
     .phone-panel {
       display: none;
     }
@@ -352,7 +357,7 @@ const sportsfestLinks = sportsfest
 
   .groups {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 32px;
   }
   .group {
@@ -383,9 +388,10 @@ const sportsfestLinks = sportsfest
     font-weight: 700;
     line-height: 28px;
   }
-  .group a:hover {
+  .group a:is(:hover, :focus-visible) {
     text-decoration: underline;
-    text-underline-offset: 4px;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
   }
   .tag {
     display: inline-block;
@@ -411,9 +417,6 @@ const sportsfestLinks = sportsfest
     margin: 0;
     font-weight: 500;
     color: var(--grey-600);
-  }
-  .foot a {
-    font-weight: 600;
   }
 
   .phone-sections {
@@ -448,34 +451,9 @@ const sportsfestLinks = sportsfest
     line-height: 26px;
     letter-spacing: -0.02em;
   }
-  .sumat-card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 24px;
-    padding: 24px;
-    border: 1px solid var(--ink);
-    background: var(--sunrise);
-  }
-  .sumat-card p {
-    margin: 0;
-    font-size: 15px;
-    line-height: 22px;
-    letter-spacing: -0.01em;
-  }
-  .sumat-card .sumat-title {
-    font-size: 24px;
-    font-weight: 700;
-    line-height: 28px;
-    letter-spacing: -0.03em;
-  }
-  .sumat-card .btn {
-    margin-top: 4px;
-  }
-  .facebook {
+  .phone-panel :global(.phone-social) {
     margin-top: 24px;
     font-size: 15px;
-    font-weight: 500;
     line-height: 20px;
     letter-spacing: -0.01em;
   }

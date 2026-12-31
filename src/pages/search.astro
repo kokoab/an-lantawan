@@ -5,7 +5,7 @@ import StoryCard from '../components/stories/StoryCard.astro';
 import { parsePage, STORIES_PER_PAGE } from '../core/paging';
 import { MAX_QUERY_LENGTH, shorterSearch, toFtsQuery } from '../core/search/query';
 import { db } from '../db/client';
-import { getSection, listLatest, listTopSections, searchStories } from '../db/queries/stories';
+import { getSection, listNewest, listTopSections, searchStories } from '../db/queries/stories';
 import Site from '../layouts/Site.astro';
 
 const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, MAX_QUERY_LENGTH);
@@ -21,7 +21,7 @@ const sectionIds = section ? [section.id, ...section.children.map((c) => c.id)] 
 const result = fts
   ? await searchStories(db, { fts, sectionIds, page, perPage: STORIES_PER_PAGE })
   : null;
-const latest = !result || result.total === 0 ? await listLatest(db, 3) : [];
+const latest = !result || result.total === 0 ? await listNewest(db, { limit: 3 }) : [];
 
 const href = (params: { section?: string | null; page?: number }) => {
   const u = new URLSearchParams({ q });
@@ -203,7 +203,12 @@ Astro.response.headers.set('X-Robots-Tag', 'noindex');
   .none p a {
     color: var(--ink);
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
+    transition: text-decoration-thickness var(--t-hover) var(--settle);
+  }
+  .none p a:is(:hover, :focus-visible) {
+    text-decoration-thickness: calc(var(--underline-thickness) * 2);
   }
 
   @media (min-width: 768px) {

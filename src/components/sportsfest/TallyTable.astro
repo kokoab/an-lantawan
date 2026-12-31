@@ -1,5 +1,6 @@
 ---
 /** The medal tally: rank, tribu, gold, silver, bronze and total. */
+import { overallMedals } from '../../core/sportsfest/archive';
 import type { Tally } from '../../db/queries/sportsfest';
 import MedalCount from './MedalCount.astro';
 import TribuChip from './TribuChip.astro';
@@ -8,25 +9,29 @@ interface Props {
   tally: Tally;
   year: number;
   title: string;
+  overall?: boolean;
 }
 
-const { tally, year, title } = Astro.props;
+const { tally, year, title, overall } = Astro.props;
+const totals = overall && tally.length ? overallMedals(tally) : null;
 ---
 
-<section class="band framed tally" id="tally" aria-labelledby="tally-title">
+<section class:list={['band framed tally', { overall }]} id="tally" aria-labelledby="tally-title">
   <div class="head">
     <h2 id="tally-title">{title}</h2>
-    <slot name="actions" />
+    {!overall && <slot name="actions" />}
   </div>
+  <slot name="source" />
   {
     tally.length === 0 ? (
       <p class="empty">No tribus yet.</p>
     ) : (
-      <table>
+      <table aria-labelledby="tally-title">
         <thead>
           <tr>
             <th scope="col">
               <span class="visually-hidden">Rank</span>
+              {overall && <span aria-hidden="true">#</span>}
             </th>
             <th scope="col">Tribu</th>
             <th scope="col" class="num">Gold</th>
@@ -55,14 +60,39 @@ const { tally, year, title } = Astro.props;
             </tr>
           ))}
         </tbody>
+        {totals && (
+          <tfoot>
+            <tr>
+              <th colspan="2" scope="row">All tribus</th>
+              <td class="num">{totals.gold}</td>
+              <td class="num">{totals.silver}</td>
+              <td class="num">{totals.bronze}</td>
+              <td class="num">{totals.total}</td>
+            </tr>
+          </tfoot>
+        )}
       </table>
     )
   }
+  <slot />
+  {overall && <slot name="actions" />}
 </section>
 
 <style>
   .tally {
     padding-block: 48px;
+  }
+  .tally.overall {
+    padding-block: 44px;
+    scroll-margin-top: var(--header-h);
+  }
+  .overall .total { display: table-cell; }
+  .overall table { font-variant-numeric: tabular-nums; }
+  tfoot {
+    border-block: 1px solid var(--ink);
+    font-size: 20px;
+    text-align: left;
+    font-weight: 700;
   }
   .head {
     display: flex;
@@ -80,6 +110,7 @@ const { tally, year, title } = Astro.props;
     letter-spacing: -0.04em;
   }
   .head :global(nav) {
+    flex-wrap: wrap;
     display: flex;
     gap: 8px;
   }
@@ -134,6 +165,20 @@ const { tally, year, title } = Astro.props;
     padding-block: 24px;
     border-top: 1px solid var(--grey-300);
     color: var(--grey-600);
+  }
+  @media (max-width: 767px) {
+    .overall .rank { width: 22px; font-size: 16px; }
+    .overall .sum, tfoot { font-size: 16px; }
+    .overall .num { width: 46px; }
+    .overall th :global(.chip) { font-size: 15px; gap: 6px; }
+    .overall th :global(.mark) { width: 24px; height: 24px; }
+    .overall td :global(.count) { width: 38px; height: 32px; font-size: 17px; }
+  }
+  @media (max-width: 365px) {
+    .overall th :global(.mark) { display: none; }
+    .overall .num { width: 41px; }
+    .overall td :global(.count) { width: 34px; }
+    .overall thead th { font-size: 11px; }
   }
   @media (min-width: 768px) {
     .total {

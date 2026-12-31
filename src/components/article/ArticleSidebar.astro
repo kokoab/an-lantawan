@@ -1,96 +1,138 @@
 ---
-/** Beside the story: the latest stories and, when Sumat is open, its prompt. */
-import TorchOnYellow from '../../assets/torch-on-yellow.svg';
-import type { StorySummary } from '../../db/queries/stories';
+import type { listBesideStory } from '../../db/queries/story-page';
+import HomeHeading from '../home/HomeHeading.astro';
+import IssueCover from '../print/IssueCover.astro';
+import CompactList from '../stories/CompactList.astro';
 import StoryCard from '../stories/StoryCard.astro';
 
 interface Props {
-  latest: StorySummary[];
-  prompt: string | null;
+  beside: Awaited<ReturnType<typeof listBesideStory>>;
 }
 
-const { latest, prompt } = Astro.props;
+const { latest, desks, issues } = Astro.props.beside;
 ---
 
-<aside class="sidebar">
-  {
-    latest.length > 0 && (
+{(latest.length > 0 || issues.length > 0) && (
+  <aside class:list={['sidebar', !latest.length && 'desktop']}>
+    {latest.length > 0 && (
       <section aria-labelledby="sidebar-latest">
-        <h2 id="sidebar-latest">Latest</h2>
-        <div class="list">
-          {latest.map((s) => (
-            <StoryCard story={s} variant="compact" />
+        <HomeHeading plain id="sidebar-latest" title="Latest" href="/stories" label="All stories" />
+        <CompactList stories={latest} variant="rail" />
+      </section>
+    )}
+    {desks.map(({ title, slug, items }) => (
+      <section class="desktop" aria-labelledby={`desk-${slug}`}>
+        <HomeHeading id={`desk-${slug}`} title={title} label={`All ${title.toLowerCase()}`} href={`/${slug}`} />
+        <div class="desk">
+          <StoryCard story={items[0]} variant="card" />
+          {items[1] && <StoryCard story={items[1]} variant="rail" />}
+        </div>
+      </section>
+    ))}
+    {issues.length > 0 && (
+      <section class="desktop" aria-labelledby="sidebar-issues">
+        <HomeHeading id="sidebar-issues" title="In print" />
+        <div class="issues">
+          {issues.map((issue) => (
+            <a class="story-link" data-reveal href={`/print/${issue.slug}`}>
+              <div class="story-art"><div class="photo-crop"><IssueCover issue={issue} /></div></div>
+              <h3 class="story-title">{issue.title}</h3>
+              {issue.pages && <span>{issue.pages} {issue.pages === 1 ? 'page' : 'pages'}</span>}
+            </a>
           ))}
         </div>
       </section>
-    )
+    )}
+  </aside>
+)}
+
+<script>
+  // Keep Latest on every story. Only add whole desk sections beside longer articles,
+  // so the next story is never pushed a screenful below a short column.
+  const article = document.querySelector<HTMLElement>('[data-reading-article]');
+  const desks = [...document.querySelectorAll<HTMLElement>('.article-layout .sidebar > .desktop')];
+  if (article && desks.length) {
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const fit = () => {
+      if (!desktop.matches) return;
+      for (const desk of desks) desk.hidden = false;
+      const bottom = article.getBoundingClientRect().bottom + 100;
+      const ends = desks.map((desk) => desk.getBoundingClientRect().bottom);
+      desks.forEach((desk, index) => {
+        desk.hidden = ends[index] > bottom;
+      });
+    };
+    // Changing the rail also resizes the main content observed by the reading bar.
+    // Write after the current resize notification cycle to avoid a feedback warning.
+    let frame = 0;
+    const scheduleFit = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        fit();
+      });
+    };
+    fit();
+    new ResizeObserver(scheduleFit).observe(article);
+    desktop.addEventListener('change', scheduleFit);
   }
-  {
-    prompt && (
-      <section class="sumat" aria-label="Sumat">
-        <p class="brand">
-          <TorchOnYellow class="mark" />
-          <span>Sumat</span>
-        </p>
-        <p class="kicker">Current prompt</p>
-        <p class="prompt">{prompt}</p>
-        <a class="btn btn-primary" href="/sumat">Answer the prompt</a>
-      </section>
-    )
-  }
-</aside>
+</script>
 
 <style>
   .sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: 32px;
+    display: grid;
+    align-content: start;
+    gap: 42px;
+    order: 1;
   }
-  h2 {
-    margin: 0 0 16px;
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 32px;
-    letter-spacing: -0.03em;
+  .sidebar :global(.list) {
+    border-bottom: 1px solid var(--grey-300);
   }
-  .list > :global(*) {
-    padding-block: 20px;
+  .desk, .issues {
+    display: grid;
+    margin-top: 19px;
+    gap: 19px;
+  }
+  .desk > :global(* + *) {
     border-top: 1px solid var(--grey-300);
+    padding-top: 19px;
   }
-  .sumat {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    padding: 28px;
-    border: 1px solid var(--ink);
-    background: var(--sunrise);
+  .issues {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
   }
-  .sumat p {
-    margin: 0;
+  .issues :global(.cover) {
+    aspect-ratio: 1 / 1.414;
   }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 20px;
-    font-weight: 700;
-    line-height: 24px;
+  h3 {
+    margin: 14px 0 4px;
+    font-size: 21px;
+    line-height: 25px;
     letter-spacing: -0.03em;
   }
-  .brand :global(.mark) {
-    width: 17.52px;
-    height: 28px;
-  }
-  .kicker {
+  .issues span {
     font-size: 14px;
-    font-weight: 500;
     line-height: 18px;
+    color: var(--grey-600);
   }
-  .prompt {
-    font-size: 30px;
-    font-weight: 700;
-    line-height: 32px;
-    letter-spacing: -0.04em;
+  @media (max-width: 1023.98px) {
+    .desktop {
+      display: none;
+    }
+  }
+  @media (min-width: 1024px) {
+    .sidebar {
+      order: 0;
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .sidebar::before {
+      position: absolute;
+      content: "";
+      inset-block: 0;
+      left: -24px;
+      width: 1px;
+      background: var(--grey-300);
+    }
   }
 </style>

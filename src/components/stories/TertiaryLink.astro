@@ -1,0 +1,41 @@
+---
+import Arrow from '../../assets/icons/arrow-right.svg';
+
+interface Props {
+  href: string;
+  class?: string;
+}
+const { href, class: className } = Astro.props;
+---
+<a href={href} class:list={['tertiary', className]}>
+  <span><slot /><Arrow /></span>
+</a>
+
+<style>
+  .tertiary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 4px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+  span {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-decoration: underline var(--underline-thickness) transparent;
+    text-underline-offset: var(--underline-offset);
+    transition: translate 200ms ease-out, text-decoration-color 200ms ease-out;
+  }
+  .tertiary :global(svg) { flex: none; transition: translate 200ms ease-out; }
+  .tertiary:is(:focus-visible, :active) span { text-decoration-color: currentColor; }
+  .tertiary:is(:focus-visible, :active) :global(svg) { translate: 3px 0; }
+  @media (hover: hover) {
+    .tertiary:hover span { translate: 0 -2px; text-decoration-color: currentColor; }
+    .tertiary:hover :global(svg) { translate: 3px 0; }
+  }
+  .tertiary:active span { translate: 0 0; opacity: .85; }
+</style>

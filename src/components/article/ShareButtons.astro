@@ -1,38 +1,104 @@
 ---
-/** Messenger, Facebook and Copy link. Copy link shows a short confirmation. */
+/**
+ * Messenger, Facebook and Copy link, as logos. Each shows its name on hover and keyboard
+ * focus. If the browser refuses to copy, the link opens in a field that is already selected,
+ * so it can still be copied by hand. Following the page is a different job: see SocialLinks.
+ */
+import FacebookIcon from '../../assets/icons/social/facebook.svg';
+import LinkIcon from '../../assets/icons/social/link.svg';
+import MessengerIcon from '../../assets/icons/social/messenger.svg';
+import { shareTargets } from '../../core/share';
+
 interface Props {
   url: string;
-  dark?: boolean;
 }
 
-const { url, dark = false } = Astro.props;
-const encoded = encodeURIComponent(url);
+const { url } = Astro.props;
+const icons = { messenger: MessengerIcon, facebook: FacebookIcon };
+const targets = shareTargets(url).map((t) => ({ ...t, Icon: icons[t.id] }));
 ---
 
-<div class:list={['share', dark && 'dark']}>
-  <span class="label">Share</span>
-  <a class="chip" href={`fb-messenger://share/?link=${encoded}`}>Messenger</a>
-  <a class="chip" href={`https://www.facebook.com/sharer/sharer.php?u=${encoded}`} target="_blank" rel="noopener">
-    Facebook
-  </a>
-  <button class="chip" type="button" data-copy-link={url}>Copy link</button>
+<div class="share" data-share>
+  <div class="controls" role="group" aria-label="Share this story">
+    {
+      targets.map(({ label, href, newTab, needsApp, Icon }) => (
+        <a
+          class:list={['control', needsApp && 'needs-app']}
+          href={href}
+          target={newTab ? '_blank' : undefined}
+          rel={newTab ? 'noopener' : undefined}
+        >
+          <Icon class="logo" />
+          <span class="name">{label}</span>
+        </a>
+      ))
+    }
+    <button class="control" type="button" data-copy={url}>
+      <LinkIcon class="logo" />
+      <span class="name">Copy link</span>
+    </button>
+  </div>
+
+  <label class="fallback" data-fallback hidden>
+    <span>Copy this link</span>
+    <input type="text" readonly value={url} data-field />
+  </label>
+
+  <p class="status" role="status" aria-live="polite" data-status></p>
 </div>
-<p class="toast" role="status" aria-live="polite" hidden data-copy-toast>Link copied.</p>
 
 <script>
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-link]')) {
+  /** How long a message stays on screen, in ms. A failure stays longer: it asks for action. */
+  const SHOWN = { copied: 2500, failed: 9000 };
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-share]')) {
+    const button = root.querySelector<HTMLButtonElement>('[data-copy]');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const fallback = root.querySelector<HTMLElement>('[data-fallback]');
+    const field = root.querySelector<HTMLInputElement>('[data-field]');
+    if (!button || !status || !fallback || !field) continue;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const say = (message: string, ms: number) => {
+      clearTimeout(timer);
+      status.textContent = message;
+      status.classList.add('on');
+      timer = setTimeout(() => {
+        status.classList.remove('on');
+        // Emptied, so the same message is announced again next time.
+        status.textContent = '';
+      }, ms);
+    };
+
+    const copied = () => {
+      fallback.hidden = true;
+      say('Link copied.', SHOWN.copied);
+    };
+
     button.addEventListener('click', async () => {
-      const toast = document.querySelector<HTMLElement>('[data-copy-toast]');
+      const text = button.dataset.copy ?? location.href;
       try {
-        await navigator.clipboard.writeText(button.dataset.copyLink ?? location.href);
-        if (toast) {
-          toast.hidden = false;
-          setTimeout(() => {
-            toast.hidden = true;
-          }, 2500);
-        }
+        await navigator.clipboard.writeText(text);
+        copied();
+        return;
       } catch {
-        // Clipboard blocked: select-and-copy fallback isn't possible from a button, so do nothing.
+        // The Clipboard API is missing or refused (an in-app browser, no permission). Fall through.
+      }
+      fallback.hidden = false;
+      field.focus();
+      field.select();
+      field.setSelectionRange(0, field.value.length);
+      let done = false;
+      try {
+        done = document.execCommand('copy');
+      } catch {
+        done = false;
+      }
+      if (done) {
+        copied();
+        button.focus();
+      } else {
+        say('Couldn’t copy the link. It is selected below, so you can copy it yourself.', SHOWN.failed);
       }
     });
   }
@@ -41,45 +107,125 @@ const encoded = encodeURIComponent(url);
 <style>
   .share {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
   }
-  .label {
+  .controls {
+    display: flex;
+    gap: 5px;
+  }
+  @media (min-width: 768px) {
+    .controls {
+      gap: 8px;
+    }
+  }
+  .control {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--grey-300);
+    background: var(--white);
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      border-color var(--t-hover) var(--settle),
+      background-color var(--t-hover) var(--settle),
+      translate 90ms var(--settle);
+  }
+  /* The Copy link button gets its 1px press from site.css; the links need it here. */
+  a.control:active {
+    translate: 0 1px;
+  }
+  /* Links that hand off to an app do nothing in a browser with a mouse, so they only show on
+     phones and tablets. */
+  @media (hover: hover) and (pointer: fine) {
+    .needs-app {
+      display: none;
+    }
+  }
+  .logo {
+    width: 20px;
+    height: 20px;
+  }
+  /* The name is the control's accessible name; it only shows on hover and focus. */
+  .name {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    z-index: 5;
+    padding: 8px 14px;
+    background: var(--ink);
+    color: var(--white);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 16px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    opacity: 0;
+    translate: -50% 4px;
+    pointer-events: none;
+    transition:
+      opacity var(--t-hover) var(--settle),
+      translate var(--t-hover) var(--settle);
+  }
+  .control:last-child .name {
+    left: auto;
+    right: 0;
+    translate: 0 4px;
+  }
+  .control:last-child:is(:hover, :focus-visible) .name {
+    translate: 0;
+  }
+  @media (hover: hover) {
+    .control:hover {
+      border-color: var(--ink);
+    }
+    .control:hover .name {
+      opacity: 1;
+      translate: -50% 0;
+    }
+  }
+  /* Keyboard focus, from the Figma: a yellow fill and a black ring set off by a gap. */
+  .control:focus-visible {
+    background: var(--yellow);
+    outline: 1px solid var(--ink);
+    outline-offset: 4px;
+  }
+  .control:focus-visible .name {
+    opacity: 1;
+    translate: -50% 0;
+  }
+
+  .fallback {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(100%, 420px);
     font-size: 13px;
     font-weight: 500;
     line-height: 16px;
     color: var(--grey-600);
   }
-  .chip {
-    padding: 8px 12px;
-    border: 1px solid var(--grey-300);
-    background: none;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 18px;
-    letter-spacing: -0.01em;
-    cursor: pointer;
+  .fallback input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--ink);
+    background: var(--white);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 20px;
   }
-  .chip:hover {
-    border-color: var(--ink);
-  }
-  .dark .label {
-    color: var(--grey-300);
-  }
-  .dark .chip {
-    border-color: rgb(255 255 255 / 0.4);
-    color: var(--white);
-  }
-  .dark .chip:hover {
-    border-color: var(--white);
-  }
-  .toast {
+
+  /* Always in the page, so screen readers announce it; only shown while it has something to say. */
+  .status {
     position: fixed;
     left: 50%;
     bottom: 24px;
     z-index: 60;
-    transform: translateX(-50%);
     margin: 0;
     padding: 11px 16px;
     background: var(--ink);
@@ -87,5 +233,15 @@ const encoded = encodeURIComponent(url);
     font-size: 14px;
     font-weight: 500;
     line-height: 20px;
+    opacity: 0;
+    translate: -50% 12px;
+    pointer-events: none;
+    transition:
+      opacity var(--t-hover) var(--settle),
+      translate var(--t-hover) var(--settle);
+  }
+  .status.on {
+    opacity: 1;
+    translate: -50% 0;
   }
 </style>

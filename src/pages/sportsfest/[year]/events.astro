@@ -1,15 +1,18 @@
 ---
 import SearchField from '../../../components/site/SearchField.astro';
+import ArchiveList from '../../../components/sportsfest/ArchiveList.astro';
 import EventsTable from '../../../components/sportsfest/EventsTable.astro';
 import SportsfestHead from '../../../components/sportsfest/SportsfestHead.astro';
 import Pagination from '../../../components/stories/Pagination.astro';
 import { parsePage } from '../../../core/paging';
 import { MAX_QUERY_LENGTH } from '../../../core/search/query';
 import { settingDefaults } from '../../../core/settings';
+import { archiveSearch } from '../../../core/sportsfest/archive';
 import { filterRows, manilaDay, type RowState, rowState } from '../../../core/sportsfest/display';
 import { db } from '../../../db/client';
 import { getSettings } from '../../../db/queries/settings';
 import { listEventRows } from '../../../db/queries/sportsfest';
+import { archiveRows } from '../../../db/queries/sportsfest-archive';
 import Site from '../../../layouts/Site.astro';
 import { formatDayMonth } from '../../../lib/format';
 import { sportsfestFromParam } from '../../../lib/sportsfest-page';
@@ -27,14 +30,18 @@ const STATES: Array<{ value: RowState | null; label: string }> = [
 ];
 const params = Astro.url.searchParams;
 const q = (params.get('q') ?? '').trim().slice(0, MAX_QUERY_LENGTH);
-const state = STATES.find((s) => s.value === params.get('show'))?.value ?? null;
+const state = sf.archived
+  ? null
+  : (STATES.find((s) => s.value === params.get('show'))?.value ?? null);
 const tribu = sf.tribus.find((t) => t.slug === params.get('tribu')) ?? null;
 
 const { 'page.sportsfest_events.intro': intro } = await getSettings(
   db,
   settingDefaults('page.sportsfest_events.intro'),
 );
-const all = (await listEventRows(db, sf.id)).map((r) => ({
+const records = sf.archived ? await archiveRows(db) : [];
+const matches = archiveSearch(records, q, tribu?.name);
+const all = (sf.archived ? [] : await listEventRows(db, sf.id)).map((r) => ({
   ...r,
   event: r.event,
   name: r.event.name,
@@ -50,8 +57,14 @@ const found = filterRows(
   { q, state, tribuId: tribu?.id ?? null, day },
 ).map((r) => r.row);
 
+const count = sf.archived ? matches.length : found.length;
+const total = sf.archived ? records.length : all.length;
+const title = sf.archived ? 'Event archive' : 'All events';
+const description = sf.archived
+  ? 'These reports cover part of the official tally. Grey entries mark unconfirmed places or events with no verified results.'
+  : `Every medal event of ${sf.name}, its schedule and its winners.`;
 const PER_PAGE = 20;
-const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+const pages = Math.max(1, Math.ceil(count / PER_PAGE));
 if (page > pages) return Astro.rewrite('/404');
 const shown = found.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 const filtered = Boolean(q || state || tribu || day);
@@ -71,20 +84,20 @@ const href = (change: { show?: RowState | null; page?: number }) => {
 ---
 
 <Site
-  title={`All events, ${sf.name}`}
-  description={`Every medal event of ${sf.name}, its schedule and its winners.`}
+  title={`${title}, ${sf.name}`}
+  description={description}
   current="sports"
 >
   <SportsfestHead
-    title="All events"
-    intro={intro}
-    back={{ label: sf.name, href: `/sportsfest/${sf.year}` }}
+    title={title}
+    intro={sf.archived ? description : intro}
+    back={{ label: sf.archived ? `${sf.name} overall standings` : sf.name, href: `/sportsfest/${sf.year}` }}
   >
     <form class="search" action={base} method="get" role="search">
-      <SearchField id="events-search" size="large" value={q} placeholder="Search events, like basketball or 100 meters" inForm />
+      <SearchField id="events-search" size="large" value={q} placeholder="Search events or categories" inForm />
       {state && <input type="hidden" name="show" value={state} />}
       <div class="filters">
-        <nav class="states" aria-label="Show events">
+        {!sf.archived && <nav class="states" aria-label="Show events">
           {
             STATES.map((s) => (
               <a
@@ -96,7 +109,7 @@ const href = (change: { show?: RowState | null; page?: number }) => {
               </a>
             ))
           }
-        </nav>
+        </nav>}
         <div class="selects">
           <label>
             <span class="visually-hidden">Tribu</span>
@@ -105,13 +118,13 @@ const href = (change: { show?: RowState | null; page?: number }) => {
               {sf.tribus.map((t) => <option value={t.slug} selected={t.id === tribu?.id}>{t.name}</option>)}
             </select>
           </label>
-          <label>
+          {!sf.archived && <label>
             <span class="visually-hidden">Day</span>
             <select name="day" data-autosubmit>
               <option value="">All days</option>
               {days.map((d) => <option value={d} selected={d === day}>{formatDayMonth(d)}</option>)}
             </select>
-          </label>
+          </label>}
           <noscript><button class="btn btn-secondary" type="submit">Apply</button></noscript>
         </div>
       </div>
@@ -121,18 +134,18 @@ const href = (change: { show?: RowState | null; page?: number }) => {
   <section class="band framed list" aria-labelledby="count-title">
     <div class="list-head">
       <h2 id="count-title">
-        {filtered ? `${found.length} of ${all.length} events` : `${all.length} ${all.length === 1 ? 'event' : 'events'}`}
+        {filtered ? `${count} of ${total}` : total} {sf.archived ? 'records' : total === 1 ? 'event' : 'events'}
       </h2>
-      {found.length > 0 && <p>Sorted A to Z</p>}
+      {count > 0 && <p>Sorted A to Z</p>}
     </div>
     {
-      found.length === 0 ? (
+      count === 0 ? (
         <div class="empty">
-          {all.length === 0 ? (
+          {total === 0 ? (
             <p>No events yet.</p>
           ) : (
             <>
-              <p>No events match these filters. Try fewer words, or another day or tribu.</p>
+              <p>No events match these filters. Try fewer words or a different tribu.</p>
               <a class="btn btn-secondary" href={base}>
                 Clear filters
               </a>
@@ -141,7 +154,11 @@ const href = (change: { show?: RowState | null; page?: number }) => {
         </div>
       ) : (
         <>
-          <EventsTable rows={shown} tribus={sf.tribus} year={sf.year} showWhen />
+          {sf.archived ? (
+            <ArchiveList rows={matches.slice((page - 1) * PER_PAGE, page * PER_PAGE)} tribu={tribu?.name} />
+          ) : (
+            <EventsTable rows={shown} tribus={sf.tribus} year={sf.year} showWhen />
+          )}
           <Pagination page={page} pages={pages} href={(p) => href({ page: p })} />
         </>
       )
@@ -197,7 +214,7 @@ const href = (change: { show?: RowState | null; page?: number }) => {
     appearance: none;
     cursor: pointer;
   }
-  select:hover {
+  select:is(:hover, :focus-visible) {
     border-color: var(--ink);
   }
   .list {

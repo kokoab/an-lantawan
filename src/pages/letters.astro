@@ -7,10 +7,10 @@ import { settingDefaults } from '../core/settings';
 import { relatedStoryHref } from '../core/sumat/letters';
 import { db } from '../db/client';
 import { type LetterFilter, listLetters } from '../db/queries/letters';
+import { requestPrompt } from '../db/queries/page-data';
 import { getSettings } from '../db/queries/settings';
-import { currentPrompt } from '../db/queries/sumat';
 import Site from '../layouts/Site.astro';
-import { formatDate, isoDate } from '../lib/format';
+import { isoDate } from '../lib/format';
 
 const FILTERS: Array<{ value: LetterFilter; label: string }> = [
   { value: 'all', label: 'All letters' },
@@ -24,7 +24,7 @@ if (!page) return Astro.rewrite('/404');
 
 const [result, prompt, copy] = await Promise.all([
   listLetters(db, { filter, page, perPage: STORIES_PER_PAGE }),
-  currentPrompt(db),
+  requestPrompt(db, Astro.request),
   getSettings(db, settingDefaults('page.letters.intro', 'sumat.home_note')),
 ]);
 if (page > result.pages) return Astro.rewrite('/404');

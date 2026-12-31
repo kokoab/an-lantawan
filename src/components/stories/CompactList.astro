@@ -1,0 +1,30 @@
+---
+/**
+ * Stories as compact rows with a thumbnail, divided by 1px rules: Latest on the homepage, and
+ * the `rail` size beside a story.
+ */
+import type { StorySummary } from '../../db/queries/stories';
+import StoryCard from './StoryCard.astro';
+
+interface Props {
+  stories: StorySummary[];
+  variant?: 'compact' | 'rail';
+}
+
+const { stories, variant = 'compact' } = Astro.props;
+---
+
+<div class:list={['list', `is-${variant}`]}>
+  {stories.map((s) => <StoryCard story={s} variant={variant} />)}
+</div>
+
+<style>
+  .list > :global(*) {
+    padding-block: var(--row-pad, 16px);
+    border-top: 1px solid var(--grey-300);
+  }
+  /* A page can tighten the rail on a short screen by setting --rail-pad. */
+  .is-rail > :global(*) {
+    padding-block: var(--rail-pad, 16px);
+  }
+</style>

@@ -150,9 +150,9 @@ const view = rows.map((r) => {
     font-size: 12px;
     color: var(--grey-600);
   }
-  .name a:hover strong {
+  .name a:is(:hover, :focus-visible) strong {
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
   .when {
     grid-column: 1;

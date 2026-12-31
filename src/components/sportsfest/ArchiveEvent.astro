@@ -1,0 +1,79 @@
+---
+import { type ArchiveRow, hasEventReport, reportedPlaces } from '../../core/sportsfest/archive';
+import { ordinal } from '../../core/sportsfest/display';
+import type { Sportsfest } from '../../db/queries/sportsfest';
+import Site from '../../layouts/Site.astro';
+import { eventUrl } from '../../lib/urls';
+import SportsfestHead from './SportsfestHead.astro';
+import TribuChip from './TribuChip.astro';
+
+interface Props {
+  sf: Sportsfest;
+  records: ArchiveRow[];
+  requested: number;
+}
+const { sf, records, requested } = Astro.props;
+const row = records.find((r) => r.id === requested) ?? records[0];
+const places = reportedPlaces(row).map((name, i) => {
+  const [tribuName, team] = name.split(' ');
+  const tribu = sf.tribus.find((t) => t.name === tribuName);
+  return { rank: ordinal(i + 1), tribu, team };
+});
+const guide = row.format === 'Double round robin' || row.format === 'Single elimination';
+const title = [row.event, row.category].filter(Boolean).join(', ');
+---
+<Site title={`${title}, ${sf.name}`} description={`Archived results for ${title} at ${sf.name}.`} current="sports">
+  <SportsfestHead
+    title={records.length > 1 ? row.event : title}
+    back={{label: `${sf.name} overall standings`, href: `/sportsfest/${sf.year}`}}
+    facts={row.format ? [{ label: guide ? 'Announced format' : 'Format', value: row.format }] : []}
+  >
+    {records.length > 1 && (
+      <nav aria-label="Categories">
+        {records.map(r => hasEventReport(r) ? (
+          <a href={eventUrl(sf.year, r.slug, r.id)} aria-current={r.id === row.id ? 'page' : undefined}
+            class:list={['btn', r.id === row.id ? 'btn-primary' : 'btn-secondary']}>{r.category}</a>
+        ) : (
+          <span class="unavailable" aria-current={r.id === row.id ? 'page' : undefined}>{r.category} (no verified results)</span>
+        ))}
+      </nav>
+    )}
+  </SportsfestHead>
+  <section class="band framed results">
+    <h2>{places.length ? 'Reported places' : 'Event record'}</h2>
+    {places.length ? (
+      <table>
+        <thead><tr><th scope="col">Place</th><th scope="col">Tribu</th></tr></thead>
+        <tbody>
+          {places.map(p => <tr>
+            <th scope="row">{p.rank}</th>
+            <td>{p.tribu ? (
+              <><TribuChip tribu={p.tribu} year={sf.year} /> {p.team && `Team ${p.team}`}</>
+            ) : <span class="muted">Unconfirmed</span>}</td>
+          </tr>)}
+        </tbody>
+      </table>
+    ) : <p class="muted">{row.report ? 'The available reports do not establish a verified order of finish.' : 'No verified results are available for this event.'}</p>}
+    {row.report && <p>{row.report}</p>}
+    <nav aria-label="Sources" class="sources">
+      {row.sources.map(({ url, label }) => <a href={url}>{label}</a>)}
+    </nav>
+    <a class="btn btn-secondary" href={`/sportsfest/${sf.year}/events`}>Event archive</a>
+  </section>
+</Site>
+<style>
+  nav { display: flex; flex-wrap: wrap; gap: 8px; }
+  .results { display: grid; justify-items: start; gap: 24px; padding-block: 48px 72px; }
+  h2, p { margin: 0; }
+  h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.04em; }
+  .unavailable, .muted { color: var(--grey-600); }
+  .unavailable { align-self: center; padding: 8px; font-size: 14px; }
+  p { max-width: 68ch; line-height: 1.55; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  th, td { padding: 12px 0; border-bottom: 1px solid var(--grey-300); }
+  th:first-child { width: 24%; }
+  thead th, .sources { font-size: 14px; font-weight: 500; color: var(--grey-600); }
+  .sources { gap: 12px 24px; overflow-wrap: anywhere; }
+  .sources a { text-decoration: underline; text-underline-offset: var(--underline-offset); }
+  td { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+</style>

@@ -1,29 +1,34 @@
 ---
 import { env } from 'cloudflare:workers';
 import TorchOnYellow from '../assets/torch-on-yellow.svg';
+import SocialLinks from '../components/site/SocialLinks.astro';
 import { settingDefaults } from '../core/settings';
 import { db } from '../db/client';
+import { requestPrompt } from '../db/queries/page-data';
 import { getSettings } from '../db/queries/settings';
-import { currentPrompt } from '../db/queries/sumat';
 import Site from '../layouts/Site.astro';
 
-const prompt = await currentPrompt(db);
-const settings = await getSettings(
-  db,
-  settingDefaults(
-    'sumat.max_length',
-    'site.facebook_url',
-    'sumat.description',
-    'sumat.note',
-    'sumat.how',
-    'sumat.sent_headline',
-    'sumat.sent_body',
-    'sumat.closed_headline',
-    'sumat.closed_body',
+const [prompt, settings] = await Promise.all([
+  requestPrompt(db, Astro.request),
+  getSettings(
+    db,
+    settingDefaults(
+      'sumat.max_length',
+      'site.facebook_url',
+      'site.instagram_url',
+      'sumat.description',
+      'sumat.note',
+      'sumat.how',
+      'sumat.sent_headline',
+      'sumat.sent_body',
+      'sumat.closed_headline',
+      'sumat.closed_body',
+    ),
   ),
-);
+]);
 const maxLength = settings['sumat.max_length'];
 const facebookUrl = settings['site.facebook_url'];
+const instagramUrl = settings['site.instagram_url'];
 const turnstileSiteKey = env.TURNSTILE_SITE_KEY ?? '';
 
 // The prompt changes when editors change it, so never serve a stale copy from a cache.
@@ -136,9 +141,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <p class="sent-as" id="sent-as">Sent anonymously</p>
           <div class="actions">
             <button class="btn btn-primary" id="again" type="button">Send another</button>
-            <a class="text-link" href={facebookUrl} target="_blank" rel="noopener">
-              Follow An Lantawan on Facebook
-            </a>
+            <SocialLinks facebookUrl={facebookUrl} instagramUrl={instagramUrl} follow />
           </div>
         </section>
       </>
@@ -153,9 +156,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         <p class="body">{settings['sumat.closed_body']}</p>
         <div class="actions">
           <a class="btn btn-primary" href="/letters">Read published letters</a>
-          <a class="btn btn-secondary" href={facebookUrl} target="_blank" rel="noopener">
-            Follow on Facebook
-          </a>
+          <SocialLinks facebookUrl={facebookUrl} instagramUrl={instagramUrl} variant="buttons" follow />
         </div>
       </section>
     )
@@ -283,9 +284,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   input::placeholder {
     color: var(--grey-600);
   }
+  /* The ring comes from the site's :focus-visible rule; the stroke goes black with it. */
   textarea:focus,
   input:focus {
-    outline: none;
     border-color: var(--ink);
   }
   .count {
@@ -403,7 +404,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     line-height: 20px;
     letter-spacing: -0.01em;
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
 
   /* Sent and closed */
@@ -469,9 +470,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     padding-top: 16px;
   }
   .closed .actions {
-    padding-top: 8px;
-  }
-  .actions .text-link {
     padding-top: 8px;
   }
 
@@ -566,9 +564,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     }
     .closed .actions {
       align-items: flex-start;
-    }
-    .actions .text-link {
-      padding: 0 0 0 12px;
     }
   }
 </style>

@@ -1,0 +1,54 @@
+---
+import {
+  type ArchiveRow,
+  hasEventReport,
+  reportedPlaces,
+  URUGYAS,
+} from '../../core/sportsfest/archive';
+import { ordinal } from '../../core/sportsfest/display';
+import { eventUrl } from '../../lib/urls';
+
+interface Props {
+  rows: ArchiveRow[];
+  tribu?: string;
+}
+const { rows, tribu } = Astro.props;
+---
+{rows.length === 0 && <p class="muted">No verified event results are available for this tribu.</p>}
+<ul>
+  {rows.map((r) => {
+    const places = reportedPlaces(r).flatMap((team, i) => {
+      if (tribu && team.split(' ')[0] !== tribu) return [];
+      return [{ rank: ordinal(i + 1), team }];
+    });
+    return (
+      <li>
+        {hasEventReport(r) ? (
+          <a class="record" href={eventUrl(URUGYAS.year, r.slug, r.id)}>
+            <span><strong>{r.event}</strong> {r.category}</span>
+            <span class="places">
+              {places.length > 0 ? places.map(({rank, team}) =>
+                <span class:list={{ muted: !team }}>{rank} {team || 'unconfirmed'}</span>
+              ) : <span class="muted">{r.report}</span>}
+            </span>
+          </a>
+        ) : (
+          <div class="record muted">
+            <span><strong>{r.event}</strong> {r.category}</span>
+            <span>No verified results</span>
+          </div>
+        )}
+      </li>
+    );
+  })}
+</ul>
+<style>
+  ul { margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--grey-300); }
+  li { border-top: 1px solid var(--grey-300); }
+  .record { display: grid; gap: 8px; padding-block: 16px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+  a:is(:hover, :focus-visible) strong { text-decoration: underline; text-underline-offset: var(--underline-offset); }
+  strong { font-size: 16px; margin-right: 4px; }
+  .places { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+  .muted { color: var(--grey-600); }
+  @media (min-width: 768px) { .record { grid-template-columns: 35% 1fr; align-items: baseline; } }
+</style>

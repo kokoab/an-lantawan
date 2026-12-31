@@ -5,10 +5,9 @@ import { focalClasses, mediaUrl, photoSrcset, showWhole } from '../../lib/urls';
 interface Props {
   cover: StorySummary['cover'];
   class?: string;
-  /** The first photo on a page loads right away; the rest load as they scroll in. */
   eager?: boolean;
-  /** How wide the photo shows, so the browser picks the right copy. Defaults to a card. */
   sizes?: string;
+  hero?: boolean;
 }
 
 const {
@@ -16,22 +15,22 @@ const {
   class: className,
   eager = false,
   sizes = '(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw',
+  hero = false,
 } = Astro.props;
+const whole = hero || (cover && showWhole(cover));
+const source = cover && {
+  src: mediaUrl(cover.key),
+  srcset: photoSrcset(cover.key, cover.width),
+  sizes,
+  loading: eager ? ('eager' as const) : ('lazy' as const),
+  decoding: 'async' as const,
+};
 ---
-
-<div class:list={['photo', className, cover && showWhole(cover) && 'whole']}>
-  {
-    cover && (
-      <img
-        src={mediaUrl(cover.key)}
-        srcset={photoSrcset(cover.key, cover.width)}
-        sizes={sizes}
-        alt={cover.alt ?? ''}
-        loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
-        fetchpriority={eager ? 'high' : undefined}
-        class={focalClasses(cover)}
-      />
-    )
-  }
-</div>
+{cover && source && (
+  <div class:list={['photo', 'story-art', className, { whole, 'hero-photo': hero }]}>
+    <div class="photo-crop">
+      {hero && <img {...source} alt="" class="extension" aria-hidden="true" />}
+      <img {...source} alt={cover.alt ?? ''} fetchpriority={eager ? 'high' : undefined} class={focalClasses(cover)} />
+    </div>
+  </div>
+)}

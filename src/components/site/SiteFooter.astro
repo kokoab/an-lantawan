@@ -1,6 +1,7 @@
 ---
 import type { Navigation } from '../../db/queries/navigation';
 import Torch from '../Torch.astro';
+import SocialLinks from './SocialLinks.astro';
 
 interface Props {
   nav: Navigation;
@@ -16,10 +17,7 @@ interface Props {
 const { nav, siteName, tagline, description, facebookUrl, instagramUrl, place, hasSportsfest } =
   Astro.props;
 const year = new Date().getFullYear();
-const socials = [
-  { label: 'Facebook', href: facebookUrl },
-  { label: 'Instagram', href: instagramUrl },
-].filter((s) => s.href);
+const hasSocials = Boolean(facebookUrl || instagramUrl);
 ---
 
 <footer class="band framed site-footer">
@@ -40,14 +38,10 @@ const socials = [
         {nav.write.map((l) => <a href={l.href}>{l.label}</a>)}
       </div>
       {
-        socials.length > 0 && (
+        hasSocials && (
           <div class="column">
             <p class="label">Socials</p>
-            {socials.map((s) => (
-              <a href={s.href} rel="noopener" target="_blank">
-                {s.label}
-              </a>
-            ))}
+            <SocialLinks facebookUrl={facebookUrl} instagramUrl={instagramUrl} layout="column" />
           </div>
         )
       }
@@ -114,9 +108,10 @@ const socials = [
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
-  .column a:hover {
+  .column a:is(:hover, :focus-visible) {
     text-decoration: underline;
-    text-underline-offset: 4px;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
   }
   .label {
     font-size: 13px;

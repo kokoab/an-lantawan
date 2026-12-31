@@ -1,5 +1,7 @@
 ---
-/** Numbered pages with Previous and Next. Long runs collapse around the current page. */
+import Arrow from '../../assets/icons/arrow-right.svg';
+import { visiblePages } from '../../core/paging';
+
 interface Props {
   page: number;
   pages: number;
@@ -8,18 +10,6 @@ interface Props {
 }
 
 const { page, pages, href } = Astro.props;
-
-function visiblePages(): Array<number | 'gap'> {
-  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
-  const keep = new Set([1, pages, page - 1, page, page + 1].filter((p) => p >= 1 && p <= pages));
-  const sorted = [...keep].sort((a, b) => a - b);
-  const out: Array<number | 'gap'> = [];
-  sorted.forEach((p, i) => {
-    if (i > 0 && p - sorted[i - 1] > 1) out.push('gap');
-    out.push(p);
-  });
-  return out;
-}
 ---
 
 {
@@ -29,12 +19,14 @@ function visiblePages(): Array<number | 'gap'> {
         class="btn btn-secondary"
         href={page > 1 ? href(page - 1) : undefined}
         aria-disabled={page === 1 ? 'true' : undefined}
+        aria-label="Previous page"
         rel="prev"
       >
-        Previous
+        <span>Previous</span>
+        <Arrow />
       </a>
       <ol class="pages">
-        {visiblePages().map((p) =>
+        {visiblePages(page, pages).map((p) =>
           p === 'gap' ? (
             <li class="gap" aria-hidden="true">…</li>
           ) : (
@@ -46,14 +38,15 @@ function visiblePages(): Array<number | 'gap'> {
           ),
         )}
       </ol>
-      <p class="count">Page {page} of {pages}</p>
       <a
         class="btn btn-secondary"
         href={page < pages ? href(page + 1) : undefined}
         aria-disabled={page === pages ? 'true' : undefined}
+        aria-label="Next page"
         rel="next"
       >
-        Next
+        <span>Next</span>
+        <Arrow />
       </a>
     </nav>
   )
@@ -63,13 +56,15 @@ function visiblePages(): Array<number | 'gap'> {
   .pagination {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    justify-content: center;
+    gap: var(--space);
+    --space: clamp(2px, 0.75vw, 6px);
+    --size: clamp(30px, (100vw - 72px) / 9, 44px);
     padding-top: 32px;
   }
   .pages {
-    display: none;
-    gap: 8px;
+    display: flex;
+    gap: var(--space);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -78,11 +73,12 @@ function visiblePages(): Array<number | 'gap'> {
   .gap {
     display: grid;
     place-items: center;
-    width: 50px;
-    height: 50px;
+    width: var(--size);
+    height: 100%;
+    min-height: 44px;
     border: 1px solid var(--grey-300);
     background: var(--white);
-    font-size: 16px;
+    font-size: clamp(14px, 3.6vw, 16px);
     font-weight: 600;
     line-height: 20px;
     letter-spacing: -0.01em;
@@ -91,7 +87,7 @@ function visiblePages(): Array<number | 'gap'> {
     border-color: transparent;
     background: none;
   }
-  .pages a:hover {
+  .pages a:is(:hover, :focus-visible) {
     border-color: var(--ink);
   }
   .pages a[aria-current='page'] {
@@ -99,20 +95,34 @@ function visiblePages(): Array<number | 'gap'> {
     border-color: var(--ink);
     color: var(--white);
   }
-  .count {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--grey-600);
+  .pagination .btn {
+    width: var(--size);
+    height: 44px;
+    padding: 0;
+  }
+  .btn[rel="prev"] :global(svg) {
+    rotate: 180deg;
+  }
+  .btn span {
+    display: none;
   }
   @media (min-width: 768px) {
     .pagination {
+      --size: 50px;
+      --space: 8px;
       padding-top: 40px;
     }
-    .pages {
-      display: flex;
+    .pagination .btn {
+      width: 116px;
+      height: var(--size);
     }
-    .count {
+    .pages a, .gap {
+      height: var(--size);
+    }
+    .btn span {
+      display: inline;
+    }
+    .btn :global(svg) {
       display: none;
     }
   }

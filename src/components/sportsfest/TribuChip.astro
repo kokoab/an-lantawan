@@ -33,9 +33,9 @@ const { tribu, year, size = 'xs' } = Astro.props;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .chip:hover span {
+  .chip:is(:hover, :focus-visible) span {
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
   }
   .md {
     gap: 12px;

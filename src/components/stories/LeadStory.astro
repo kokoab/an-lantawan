@@ -1,6 +1,9 @@
 ---
 /** The newest story of a list, shown large above the grid. */
-import type { StorySummary } from '../../db/queries/stories';
+import type { Doc } from '../../core/content/doc';
+import { leadExcerpt } from '../../core/content/excerpt';
+import { db } from '../../db/client';
+import { getBody, type StorySummary } from '../../db/queries/stories';
 import { formatDate, isoDate } from '../../lib/format';
 import { storyLabel, storyUrl } from '../../lib/urls';
 import StoryPhoto from './StoryPhoto.astro';
@@ -10,21 +13,24 @@ interface Props {
 }
 
 const { story } = Astro.props;
+// Only the lead needs body text, and only when the editor left the summary empty.
+const body = story.dek?.trim() ? null : await getBody(db, story.id);
+const excerpt = leadExcerpt(story.dek, body as Doc | null);
 const label = storyLabel(story);
 const href = storyUrl(story);
 ---
 
 <section class="band framed lead" aria-labelledby="lead-title">
-  <div class="inner">
-    <a class="lead-photo-link" href={href} tabindex="-1" aria-hidden="true">
-      <StoryPhoto cover={story.cover} class="lead-photo" eager sizes="(min-width: 1024px) 800px, 100vw" />
-    </a>
+  <div class="inner story-link arrive">
+    {story.cover && <a class="lead-photo-link" href={href} tabindex="-1" aria-hidden="true">
+      <StoryPhoto cover={story.cover} class="lead-photo" hero eager sizes="(min-width: 1024px) 800px, 100vw" />
+    </a>}
     <div class="text">
       <span class="pill">{label}</span>
-      <h2 id="lead-title"><a href={href}>{story.title}</a></h2>
-      {story.dek && <p class="dek">{story.dek}</p>}
+      <h2 class="story-title" id="lead-title"><a href={href}>{story.title}</a></h2>
+      {excerpt && <p class="dek">{excerpt}</p>}
       <time datetime={isoDate(story.publishedAt)}>{formatDate(story.publishedAt)}</time>
-      <a class="btn btn-primary read" href={href}>Read the story</a>
+      <a class="btn btn-sunrise read" href={href}>Read the story</a>
     </div>
   </div>
 </section>
@@ -56,10 +62,10 @@ const href = storyUrl(story);
     letter-spacing: -0.04em;
     text-wrap: pretty;
   }
-  h2 a:hover {
+  h2 a:is(:hover, :focus-visible) {
     text-decoration: underline;
-    text-underline-offset: 5px;
-    text-decoration-thickness: 2px;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
   }
   .dek {
     margin: 0;

@@ -1,4 +1,5 @@
 ---
+import ArchiveSource from '../../../components/sportsfest/ArchiveSource.astro';
 import Coverage from '../../../components/sportsfest/Coverage.astro';
 import EventsTable from '../../../components/sportsfest/EventsTable.astro';
 import MedalCount from '../../../components/sportsfest/MedalCount.astro';
@@ -30,7 +31,7 @@ if (!sf) return Astro.rewrite('/404');
 
 const [tally, rows, coverage, previous] = await Promise.all([
   getTally(db, sf),
-  listEventRows(db, sf.id),
+  sf.archived ? [] : listEventRows(db, sf.id),
   listCoverage(db, sf.id),
   sf.status === 'upcoming' ? getSportsfest(db, sf.year - 1) : null,
 ]);
@@ -42,8 +43,14 @@ const days = sf.startsOn && sf.endsOn ? festivalDay(sf.startsOn, sf.endsOn, sf.e
 const champion = sf.status === 'final' ? (tally.find((r) => r.rank === 1) ?? null) : null;
 const coChampions = tally.filter((r) => r.rank === 1).length > 1;
 const eventsHref = `/sportsfest/${sf.year}/events`;
-const seeAll = rows.length === 1 ? 'See the event' : `See all ${rows.length} events`;
-const medalEvents = `${rows.length} medal ${rows.length === 1 ? 'event' : 'events'}`;
+const seeAll = sf.archived
+  ? 'Event archive'
+  : rows.length === 1
+    ? 'See the event'
+    : `See all ${rows.length} events`;
+const medalEvents = sf.archived
+  ? sf.theme
+  : `${rows.length} medal ${rows.length === 1 ? 'event' : 'events'}`;
 
 const sizeLine = [
   countWords(sf.tribus.length, 'tribu'),
@@ -90,12 +97,12 @@ const STATE_FILTERS = [
 
 <Site
   title={sf.name}
-  description={`${sf.name}: ${sizeLine}.`}
+  description={sf.archived ? `Official overall standings and medal totals for ${sf.name}.` : `${sf.name}: ${sizeLine}.`}
   current="sports"
 >
   {
     champion ? (
-      <section class="band champion" aria-labelledby="champion-title">
+      <section class:list={['band champion', { archived: sf.archived }]} aria-labelledby="champion-title">
         <TribuMark tribu={champion.tribu} size="xl" />
         <div class="champion-text">
           <p>
@@ -177,8 +184,10 @@ const STATE_FILTERS = [
       </>
     ) : (
       sf.status === 'final' ? (
-        <TallyTable tally={tally} year={sf.year} title="Final standings">
-          <nav slot="actions" aria-label="More results">
+        <TallyTable tally={tally} year={sf.year} title={sf.archived ? 'Final overall standings' : 'Final standings'} overall={sf.archived}>
+          <Fragment slot="source">{sf.archived && <ArchiveSource />}</Fragment>
+          {sf.archived && <p class="archive-note">The event archive covers only part of this official tally.</p>}
+          <nav slot="actions" class:list={{ links: sf.archived }} aria-label="More results">
             <a class="btn btn-secondary" href={eventsHref}>
               {seeAll}
             </a>
@@ -304,6 +313,19 @@ const STATE_FILTERS = [
     font-weight: 500;
   }
 
+  .champion.archived {
+    flex-direction: row;
+    align-items: center;
+    gap: 20px;
+    padding-block: 32px;
+  }
+  .archived .champion-text h1 { font-size: clamp(48px, 7vw, 88px); }
+  .archived .champion-medals span:last-child { margin-left: 0; }
+  .archive-note { margin: 16px 0; font-size: 14px; line-height: 1.5; color: var(--grey-600); }
+  .links { display: flex; flex-wrap: wrap; gap: 8px; }
+  @media (max-width: 567px) {
+    .archived :global(.mark) { display: none; }
+  }
   .tribus {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -321,7 +343,7 @@ const STATE_FILTERS = [
     border: 1px solid var(--grey-300);
     background: var(--white);
   }
-  .tribus a:hover {
+  .tribus a:is(:hover, :focus-visible) {
     border-color: var(--ink);
   }
   .tribus strong {

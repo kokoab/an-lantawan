@@ -1,8 +1,4 @@
 ---
-/**
- * A story in a list. `responsive` is a photo card on wide screens and a compact row with a
- * thumbnail on phones; `compact` and `card` keep one layout at every width.
- */
 import type { StorySummary } from '../../db/queries/stories';
 import { formatDate, isoDate } from '../../lib/format';
 import { storyLabel, storyUrl } from '../../lib/urls';
@@ -10,115 +6,38 @@ import StoryPhoto from './StoryPhoto.astro';
 
 interface Props {
   story: StorySummary;
-  variant?: 'responsive' | 'compact' | 'card';
+  variant?: 'responsive' | 'compact' | 'rail' | 'card';
 }
 
 const { story, variant = 'responsive' } = Astro.props;
-const label = storyLabel(story);
+const compact = variant === 'compact' || variant === 'rail';
 ---
-
-<article class:list={['card', `is-${variant}`]}>
-  <a href={storyUrl(story)}>
-    <StoryPhoto cover={story.cover} class="card-photo" />
+<article class:list={['card', `is-${variant}`]} data-reveal>
+  <a class="story-link" href={storyUrl(story)}>
+    <StoryPhoto cover={story.cover} class="card-photo" sizes={compact ? '102px' : undefined} />
     <div class="text">
-      <p class="label">{label}</p>
-      <h3>{story.title}</h3>
+      <p class="label">{storyLabel(story)}</p>
+      <h3 class="story-title">{story.title}</h3>
       <time datetime={isoDate(story.publishedAt)}>{formatDate(story.publishedAt)}</time>
     </div>
   </a>
 </article>
-
 <style>
-  .card > a {
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: flex-start;
-    gap: 16px;
-  }
-  .card :global(.card-photo) {
-    flex: none;
-    width: 88px;
-    height: 88px;
-  }
-  .text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .label,
-  time {
-    margin: 0;
-    font-size: 13px;
-    line-height: 16px;
-    letter-spacing: -0.01em;
-    color: var(--grey-600);
-  }
-  .label {
-    font-weight: 500;
-  }
-  h3 {
-    margin: 0;
-    font-size: 19px;
-    font-weight: 600;
-    line-height: 25px;
-    letter-spacing: -0.02em;
-    text-wrap: pretty;
-  }
-  a:hover h3 {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    text-decoration-thickness: 1.5px;
-  }
-
-  /* Large photo card: always for `card`, from tablet width for `responsive`. */
-  .is-card > a {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 20px;
-  }
-  .is-card :global(.card-photo) {
-    width: 100%;
-    height: auto;
-    aspect-ratio: 389 / 340;
-  }
-  .is-card .text {
-    gap: 8px;
-  }
-  .is-card .label,
-  .is-card time {
-    font-size: 14px;
-    line-height: 18px;
-  }
-  .is-card h3 {
-    font-size: clamp(22px, 2.1vw, 30px);
-    line-height: 1.2;
-    letter-spacing: -0.03em;
-  }
-  @media (min-width: 768px) {
-    .is-responsive > a {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 20px;
-    }
-    .is-responsive :global(.card-photo) {
-      width: 100%;
-      height: auto;
-      aspect-ratio: 389 / 340;
-    }
-    .is-responsive .text {
-      gap: 8px;
-    }
-    .is-responsive .label,
-    .is-responsive time {
-      font-size: 14px;
-      line-height: 18px;
-    }
-    .is-responsive h3 {
-      font-size: clamp(22px, 2.1vw, 30px);
-      line-height: 1.2;
-      letter-spacing: -0.03em;
-    }
+  .card { min-width: 0; }
+  .story-link { display:flex; flex-direction:row-reverse; align-items:center; gap:16px; }
+  .card :global(.card-photo) { flex: none; width: min(32%,98px); aspect-ratio: 16/9; }
+  .text { min-width:0; flex:1; display:flex; flex-direction:column; gap:6px; }
+  .label, time { margin:0; font-size:13px; line-height:16px; letter-spacing:-.01em; color:var(--grey-600); }
+  .label { font-size:12px; font-weight:600; }
+  h3 { margin:0; font-size:17px; font-weight:600; line-height:21px; letter-spacing:-.025em; text-wrap:pretty; overflow-wrap:anywhere; }
+  .is-card > a { flex-direction:column; align-items:stretch; }
+  .is-card :global(.card-photo) { width:100%; }
+  .is-card h3 { font-size:clamp(22px,1.7vw,24px); line-height:1.18; letter-spacing:-.032em; font-weight:700; }
+  @media(min-width:768px) {
+    .is-responsive > a { flex-direction:column; align-items:stretch; }
+    .is-responsive :global(.card-photo) { width:100%; }
+    .is-responsive h3 { font-size:clamp(20px,1.7vw,24px); line-height:1.18; letter-spacing:-.032em; font-weight:700; }
+    .is-compact h3, .is-rail h3 { font-size:16px; line-height:20px; }
+    .is-compact :global(.card-photo), .is-rail :global(.card-photo) { width:min(30%,102px); }
   }
 </style>

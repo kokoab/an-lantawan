@@ -21,7 +21,6 @@ const { 'page.stories.intro': intro } = await getSettings(
 <Site title={page === 1 ? 'All stories' : `All stories, page ${page}`} description={intro}>
   <StoryList
     title="All stories"
-    intro={intro}
     filters={list.filters}
     lead={list.lead}
     grid={list.grid}

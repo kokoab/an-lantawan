@@ -9,14 +9,39 @@
   --grey-300: #d6d6d3;
   --grey-600: #6b6b68;
   --sunrise: linear-gradient(180deg, #ffe400 0%, #ffc700 100%);
+  --yellow: #ffe400;
   --copper: #d08c4e;
   --red: #d92d20;
+  /* The black a little lifted, for squares and fills that sit on a black band. */
+  --ink-raised: #1e1e1c;
+  /* Hover fills: black buttons go a step lighter, yellow ones go flat. */
+  --ink-hover: #2a2a2a;
+  --sunrise-hover: #ffd400;
 
   --font: "Geist Variable", "Helvetica Neue", Arial, sans-serif;
 
-  /* Layout: 1216px of content, 112px margins at 1440, 24px on phones. */
+  /* Motion, from the Figma "Shared motion" frame and ../portfolio-site. It always plays:
+     there is no reduced-motion override, by the 26 Dec 2026 decision. */
+  --settle: cubic-bezier(0.18, 0.8, 0.22, 1);
+  --t-hover: 180ms;
+  --t-exit: 240ms;
+  --t-enter: 440ms;
+  --t-reveal: 600ms;
+  --stagger: 65ms;
+  /* One underline for every link that underlines on hover or focus. */
+  --underline-offset: 4px;
+  --underline-thickness: 1.5px;
+
+  /* The sticky header. Anything that sticks below it reads this. */
+  --header-h: 64px;
+  /* Both progress bars reserve a separate row below the 3px sunrise fill. */
+  --progress-edge-width: 1px;
+  --progress-h: calc(3px + var(--progress-edge-width));
+  --progress-edge: var(--progress-edge-width) solid var(--ink);
+
+  /* Layout: 1216px of content, 112px margins at 1440, 16px on phones. */
   --content: 1216px;
-  --gutter: max(24px, calc((100% - var(--content)) / 2));
+  --gutter: max(16px, calc((100% - var(--content)) / 2));
   /* Background grid module, and the frame rails: 3px from the edge on phones,
      16px outside the content on wider screens. */
   --module: 24px;
@@ -30,6 +55,11 @@
     --module: 32px;
     --rail-inset: calc(var(--gutter) - 16px);
     --grid-x: 0px;
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --header-h: 76px;
   }
 }
 
@@ -151,23 +181,24 @@ select {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 150ms ease-out,
-    border-color 150ms ease-out,
-    color 150ms ease-out;
+    background-color var(--t-hover) var(--settle),
+    border-color var(--t-hover) var(--settle),
+    color var(--t-hover) var(--settle),
+    translate 90ms var(--settle);
 }
 .btn-primary {
   background: var(--ink);
   color: var(--white);
 }
-.btn-primary:hover {
-  background: #2a2a2a;
+.btn-primary:is(:hover, :focus-visible) {
+  background: var(--ink-hover);
 }
 .btn-secondary {
   background: var(--white);
   border-color: var(--grey-300);
   color: var(--ink);
 }
-.btn-secondary:hover {
+.btn-secondary:is(:hover, :focus-visible) {
   border-color: var(--ink);
 }
 .btn-sunrise {
@@ -175,41 +206,130 @@ select {
   border-color: var(--ink);
   color: var(--ink);
 }
-.btn-sunrise:hover {
-  background: #ffd400;
+.btn-sunrise:is(:hover, :focus-visible) {
+  background: var(--sunrise-hover);
 }
 .btn[aria-disabled="true"] {
   opacity: 0.4;
   pointer-events: none;
 }
 
-/* The yellow label that names a section on a lead story. */
+/* A short press moves the control down one pixel, on every button and button-like link. */
+.btn:active,
+button:enabled:active {
+  translate: 0 1px;
+}
+
 .pill {
   display: inline-block;
-  padding: 7px 14px;
-  border: 1px solid var(--ink);
-  background: var(--sunrise);
+  padding: 5px 10px;
+  background: var(--ink);
+  color: var(--white);
   font-size: 14px;
   font-weight: 600;
   line-height: 18px;
   letter-spacing: -0.01em;
 }
 
-/* Photos keep a 1px grey stroke and are cropped around their focal point. */
 .photo {
-  border: 1px solid var(--grey-300);
+  position: relative;
   background: var(--grey-100);
-  overflow: hidden;
+}
+.hero-photo {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+@media (min-width: 768px) {
+  .hero-photo {
+    aspect-ratio: 21 / 9;
+  }
+}
+.photo-crop {
+  clip-path: inset(0 round 0.1px);
+}
+.photo > .photo-crop {
+  position: absolute;
+  inset: 0;
+}
+.hero-photo > .photo-crop {
+  overflow: clip;
 }
 .photo img {
+  position: relative;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: var(--fx, 50%) var(--fy, 50%);
 }
-/* Graphics with text are shown whole on the grey photo background, never cropped. */
-.photo.whole img {
+.photo.whole img:not(.extension) {
   object-fit: contain;
+}
+.hero-photo.whole {
+  background: var(--ink);
+}
+.hero-photo.whole img:not(.extension) {
+  object-position: center;
+}
+.photo img.extension {
+  position: absolute;
+  inset: 0;
+  filter: blur(24px) brightness(0.32);
+  transform: scale(1.16);
+}
+
+/* Keep the link stationary. Only the image and its pre-painted shadow move. */
+.story-art {
+  position: relative;
+  transition:
+    translate 200ms ease-out,
+    opacity 120ms ease-out;
+}
+.story-link .story-art::before,
+.story-link .story-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: var(--story-outline, 0);
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.story-link .story-art::before {
+  box-shadow: 0 14px 26px rgb(10 10 10 / 0.15);
+}
+.story-link .story-art::after {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.story-link .story-art img {
+  transition: scale 400ms ease-out;
+}
+.story-link .story-title {
+  text-decoration: underline var(--underline-thickness) var(--story-line, transparent);
+  text-underline-offset: var(--underline-offset);
+  transition: text-decoration-color 200ms ease-out;
+}
+.story-link:is(:focus-visible, :has(:focus-visible)) {
+  --story-lift: -5px;
+  --story-outline: 1;
+  --story-zoom: 1.025;
+  --story-line: currentColor;
+}
+@media (hover: hover) {
+  .story-link:hover {
+    --story-lift: -5px;
+    --story-outline: 1;
+    --story-zoom: 1.025;
+    --story-line: currentColor;
+  }
+}
+.story-link .story-art {
+  translate: 0 var(--story-lift, 0);
+}
+.story-link .story-art img:not(.extension) {
+  scale: var(--story-zoom, 1);
+}
+.story-link:active .story-art {
+  opacity: 0.85;
 }
 
 /* Focal point crops, set by focalClasses() in src/lib/urls.ts. */
@@ -280,15 +400,96 @@ select {
   --fy: 100%;
 }
 
-/* Reduced motion must win over every component's own transitions. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    /* biome-ignore lint/complexity/noImportantStyles: must override components */
-    transition-duration: 0.01ms !important;
-    /* biome-ignore lint/complexity/noImportantStyles: must override components */
-    animation-duration: 0.01ms !important;
+/* Moving between pages: the old page leaves in 240ms and the new one arrives in 440ms.
+   Browsers without cross-document view transitions simply change page. The header bar has
+   its own name, so it holds still while the page around it moves. Only the bar is named:
+   the menu panel is a sibling, and a named element would become the containing block of
+   the fixed panel. */
+@media screen {
+  @view-transition {
+    navigation: auto;
+  }
+  .site-header > .bar {
+    view-transition-name: site-header;
+  }
+  ::view-transition-old(site-header) {
+    display: none;
+  }
+  ::view-transition-new(site-header) {
+    animation: none;
+  }
+  ::view-transition-old(root) {
+    animation: page-leave var(--t-exit) ease forwards;
+  }
+  ::view-transition-new(root) {
+    animation: page-enter var(--t-enter) var(--settle) both;
+  }
+  @keyframes page-leave {
+    to {
+      opacity: 0;
+      transform: translateY(-14px);
+    }
+  }
+  @keyframes page-enter {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+  }
+}
+
+/* The lead enters with the HTML. The observer starts the other rows as they
+   enter the viewport. Keep the same timing and easing as the portfolio. */
+@keyframes arrive {
+  from {
+    opacity: 0.12;
+    transform: var(--arrival-from, translateY(44px) scale(0.96));
+  }
+}
+@media screen {
+  .arrive,
+  .arrived {
+    animation: arrive var(--t-reveal) var(--settle) calc(var(--order, 0) * var(--stagger)) backwards;
+  }
+  [data-reveal].waiting {
+    opacity: 0;
+  }
+  [data-reveal]:focus-within {
+    opacity: 1;
+    animation: none;
+  }
+  .strip.arrive,
+  .heading[data-reveal],
+  .list > [data-reveal] {
+    --arrival-from: translateY(20px);
+  }
+}
+:is(.arrive, [data-reveal]):nth-child(2) {
+  --order: 1;
+}
+:is(.arrive, [data-reveal]):nth-child(3) {
+  --order: 2;
+}
+:is(.arrive, [data-reveal]):nth-child(4) {
+  --order: 3;
+}
+:is(.arrive, [data-reveal]):nth-child(5) {
+  --order: 4;
+}
+:is(.arrive, [data-reveal]):nth-child(n + 6) {
+  --order: 5;
+}
+
+/* Dialogs open with the same arrival, quicker. */
+dialog[open] {
+  animation: arrive var(--t-exit) var(--settle);
+}
+dialog[open]::backdrop {
+  animation: fade-in var(--t-exit) ease;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 
@@ -350,8 +551,8 @@ select {
   position: fixed;
   inset: 0 0 auto;
   z-index: 1000;
-  height: 3px;
-  border-bottom: 1px solid var(--ink);
+  height: var(--progress-h);
+  border-bottom: var(--progress-edge);
   background: var(--sunrise);
   transform: scaleX(0);
   transform-origin: left;
@@ -364,7 +565,7 @@ select {
 }
 .nav-progress.done {
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: opacity var(--t-hover) ease;
 }
 @keyframes nav-progress {
   0% {
@@ -375,11 +576,5 @@ select {
   }
   100% {
     transform: scaleX(0.92);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .nav-progress.loading {
-    animation: none;
-    transform: scaleX(0.6);
   }
 }

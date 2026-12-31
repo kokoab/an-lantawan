@@ -1,93 +1,191 @@
 ---
 import type { StorySummary } from '../../db/queries/stories';
-import StoryCard from '../stories/StoryCard.astro';
+import { formatDate, isoDate } from '../../lib/format';
+import { storyUrl } from '../../lib/urls';
+import StoryPhoto from '../stories/StoryPhoto.astro';
+import HomeHeading from './HomeHeading.astro';
 
 interface Props {
-  stories: StorySummary[];
-  /** Defaults to the "More stories" block; Features and Explainers reuse it. */
-  title?: string;
-  href?: string;
-  linkLabel?: string;
-  id?: string;
+  stories: (StorySummary & { writers?: string[] })[];
+  desk: 'news' | 'features' | 'sports' | 'opinion' | 'explainers';
+  title: string;
+  intro?: string;
 }
 
-const {
-  stories,
-  title = 'More stories',
-  href = '/stories',
-  linkLabel = 'All stories',
-  id = 'more-title',
-} = Astro.props;
-// A heading, a link to the full list, and the stories in rows of three.
+const { stories, desk, title, intro } = Astro.props;
+const id = `${desk}-title`;
+const label = `All ${title.toLowerCase()}`;
 ---
 
-<section class="band framed more" aria-labelledby={id}>
-  <div class="head">
-    <h2 id={id}>{title}</h2>
-    <a class="btn btn-secondary" href={href}>{linkLabel}</a>
-  </div>
-  <div class="cards">
-    {stories.map((s) => <StoryCard story={s} />)}
+<section aria-labelledby={id}>
+  <HomeHeading {title} {id} href={`/${desk}`} {label} />
+  <div class:list={['stories', desk]}>
+    {intro && <p class="intro">{intro}</p>}
+    {stories.map((s, i) => (
+      <article data-reveal class:list={['item', i === 0 ? 'first' : 'row']}>
+        <a class="story-link" href={storyUrl(s)}>
+          {s.cover && <StoryPhoto cover={s.cover} class="art" sizes={i === 0 ? '(min-width: 1024px) 592px, 100vw' : '(min-width: 768px) 388px, 150px'} />}
+          <div class="copy">
+            <h3 class="story-title">{s.title}</h3>
+            {s.writers && <span class="by">{s.writers.length ? s.writers.join(' and ') : s.kind === 'editorial' ? 'The editorial board' : 'An Lantawan'}</span>}
+            <time datetime={isoDate(s.publishedAt)}>{formatDate(s.publishedAt)}</time>
+          </div>
+        </a>
+      </article>
+    ))}
   </div>
 </section>
 
 <style>
-  .more {
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
-    padding-block: 64px 72px;
-  }
-  .head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 36px;
-    font-weight: 700;
-    line-height: 40px;
-    letter-spacing: -0.04em;
-  }
-  /* Rows are ruled like the section pages; lines run into the gaps and are clipped. */
-  .cards {
+  .stories {
     display: grid;
-    column-gap: 24px;
-    overflow: hidden;
+    margin-top: 14px;
+    gap: 18px;
+    align-items: start;
   }
-  .cards > :global(*) {
-    position: relative;
-    padding-block: 20px;
+  .intro, .by { display: none; }
+  .item { min-width: 0; }
+  .story-link {
+    display: flex;
+    gap: 12px;
+    flex-direction: column;
   }
-  .cards > :global(*)::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -24px;
-    right: -24px;
+  .row {
+    padding-top: 16px;
     border-top: 1px solid var(--grey-300);
   }
+  .row .story-link {
+    gap: 14px;
+    flex-direction: row-reverse;
+    align-items: center;
+  }
+  .item :global(.art) {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+  .row :global(.art) { width: min(28%, 150px); }
+  .features .row .story-link { flex-direction: row; }
+  .features .row :global(.art) {
+    width: min(42%, 264px);
+    aspect-ratio: 5 / 3;
+  }
+  .copy {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    gap: 7px;
+    flex: 1;
+  }
+  h3 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 28px;
+    letter-spacing: -0.033em;
+  }
+  time {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--grey-600);
+  }
+  .row .copy { gap: 5px; }
+  .row h3 {
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 21px;
+    letter-spacing: -0.018em;
+  }
+  .features .row h3 {
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 22px;
+  }
+  .row time { font-size: 13px; line-height: 18px; }
+
   @media (min-width: 768px) {
-    .cards {
-      grid-template-columns: repeat(2, 1fr);
+    .stories { margin-top: 19px; }
+    .news, .opinion {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 30%), 1fr));
+      gap: 26px;
     }
-    .cards > :global(*) {
-      padding-block: 32px;
+    :is(.news, .opinion) .row {
+      padding-top: 0;
+      border: 0;
     }
+    :is(.news, .opinion) .row .story-link {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+    }
+    :is(.news, .opinion) .row :global(.art) { width: 100%; }
+    :is(.news, .opinion) .row h3 {
+      font-size: 24px;
+      font-weight: 700;
+      line-height: 28px;
+      letter-spacing: -0.033em;
+    }
+    :is(.news, .opinion) .row .copy { gap: 7px; }
+    .by { display: block; font-size: 15px; font-weight: 500; line-height: 20px; }
+    .row time { font-size: 14px; line-height: 20px; }
+    :is(.sports, .features) .first h3 {
+      font-size: 34px;
+      line-height: 38px;
+    }
+    .features .row .story-link, .explainers .story-link {
+      gap: 22px;
+      flex-direction: row;
+      align-items: center;
+    }
+    .features .row :global(.art), .explainers :global(.art) {
+      width: 44.595%;
+      aspect-ratio: 16 / 9;
+    }
+    .features .row h3, .explainers h3 { font-size: 23px; line-height: 27px; letter-spacing: -0.033em; }
+    .intro {
+      display: block;
+      margin: 0;
+      max-width: 500px;
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 34px;
+      letter-spacing: -0.033em;
+    }
+    .explainers {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 32px;
+      align-items: center;
+    }
+    .explainers .item:only-child { grid-column: 1 / -1; }
   }
   @media (min-width: 1024px) {
-    .more {
-      gap: 36px;
-      padding-block: 104px 146px;
+    .features, .sports {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 15px 32px;
     }
-    h2 {
-      font-size: 56px;
-      line-height: 58px;
+    .features .first { grid-row: 1 / span 3; }
+    .features .row { padding-top: 15px; grid-column: 2; }
+    .features .row:nth-child(2), .sports .row:not(:nth-child(4)) {
+      padding-top: 0;
+      border-top: 0;
     }
-    .cards {
-      grid-template-columns: repeat(3, 1fr);
+    .sports {
+      grid-template-columns: minmax(0, 592fr) repeat(2, minmax(0, 284fr));
+      gap: 22px 24px;
     }
+    .sports .first { grid-row: span 2; margin-right: 6px; }
+    :is(.sports, .features) .first:only-child { grid-column: 1 / -1; grid-row: auto; margin: 0; }
+    .sports .row:not(:nth-child(4)) .story-link {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+    }
+    .sports .row:not(:nth-child(4)) :global(.art) { width: 100%; }
+    .sports .row h3 { font-size: 20px; font-weight: 700; line-height: 24px; }
+    .sports .row:nth-child(4) {
+      grid-column: 2 / -1;
+      padding-top: 22px;
+    }
+    .sports .row:nth-child(4) :global(.art) { width: 27%; }
+    .sports .row:nth-child(4) h3 { font-weight: 600; }
   }
 </style>

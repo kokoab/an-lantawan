@@ -2,11 +2,11 @@
 import SearchField from '../components/site/SearchField.astro';
 import StoryCard from '../components/stories/StoryCard.astro';
 import { db } from '../db/client';
-import { listLatest } from '../db/queries/stories';
+import { listNewest } from '../db/queries/stories';
 import Site from '../layouts/Site.astro';
 
 Astro.response.status = 404;
-const latest = await listLatest(db, 3);
+const latest = await listNewest(db, { limit: 3 });
 ---
 
 <Site title="Page not found">

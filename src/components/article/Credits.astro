@@ -1,134 +1,163 @@
 ---
-/** The credits row: who wrote, shot and drew it, when, and how long it takes to read. */
 import type { Credit } from '../../db/queries/story-page';
 import { formatDate, isoDate } from '../../lib/format';
 import Portrait from '../site/Portrait.astro';
+import ShareButtons from './ShareButtons.astro';
 
 interface Props {
   credits: Credit[];
   publishedAt: Date | null;
   minutes: number;
-  dark?: boolean;
-  /** Opinion pieces lead with "By" and can show the writer's photo. */
-  opinion?: boolean;
-  writerPhoto?: boolean;
+  opinion: boolean;
+  writerPhoto: boolean;
+  url: string;
+  preview: boolean;
 }
 
-const {
-  credits,
-  publishedAt,
-  minutes,
-  dark = false,
-  opinion = false,
-  writerPhoto = false,
-} = Astro.props;
-const ROLE_LABEL = {
-  writer: opinion ? 'By' : 'Words',
-  photographer: 'Photos',
-  artist: 'Art and layout',
+const { credits, publishedAt, minutes, opinion, writerPhoto, url, preview } = Astro.props;
+const labels = {
+  writer: opinion ? 'By' : 'Words by',
+  photographer: 'Photos by',
+  artist: 'Art and layout by',
   editor: 'Edited by',
 };
 const groups = (['writer', 'photographer', 'artist', 'editor'] as const)
   .map((role) => ({ role, people: credits.filter((c) => c.role === role) }))
   .filter((g) => g.people.length);
-const photo = writerPhoto
-  ? (credits.find((c) => c.role === 'writer' && c.photoKey)?.photoKey ?? null)
-  : null;
-// Opinion pieces always show the writer's square, a placeholder until there's a photo.
-const face = opinion || photo !== null;
+const writers = credits.filter((c) => c.role === 'writer');
+const editorial = opinion && writers.length === 0;
 ---
 
-<dl class:list={['credits', dark && 'dark']}>
-  {
-    groups.map((g) => (
-      <div class="item">
-        {g.role === 'writer' && face && <Portrait class="writer-photo" photoKey={photo} onInk={dark} />}
-        <div>
-          <dt>{ROLE_LABEL[g.role]}</dt>
-          <dd>
-            {g.people.map((p, i) => (
+<div class="credits arrive">
+  {(groups.length > 0 || editorial) && (
+    <div class="byline">
+      {editorial ? <Portrait class="writer-photo" publication /> : writers.length > 0 && (
+        <div class:list={['faces', writerPhoto && writers.length > 1 && 'several']}>
+          {writers.slice(0, writerPhoto ? 3 : 1).map((writer) => (
+            <Portrait class="writer-photo" photoKey={writerPhoto ? writer.photoKey : null} />
+          ))}
+        </div>
+      )}
+      <div class="names">
+        {editorial && <p class="writer">By the editorial board</p>}
+        {groups.map(({ role, people }) => (
+          <p class={role}>
+            {labels[role]}{' '}
+            {people.map((person, i) => (
               <>
-                {i > 0 && (i === g.people.length - 1 ? ' and ' : ', ')}
-                {p.hasProfile ? <a href={`/people/${p.slug}`}>{p.name}</a> : p.name}
+                {i > 0 && (i === people.length - 1 ? ' and ' : ', ')}
+                {person.hasProfile ? <a href={`/people/${person.slug}`}>{person.name}</a> : person.name}
               </>
             ))}
-          </dd>
-        </div>
+          </p>
+        ))}
       </div>
-    ))
-  }
-  {
-    opinion && !groups.some((g) => g.role === 'writer') && (
-      <div class="item">
-        <Portrait class="writer-photo" publication onInk={dark} />
-        <div>
-          <dt>By</dt>
-          <dd>The editorial board</dd>
-        </div>
-      </div>
-    )
-  }
-  <div class="item">
-    <div>
-      <dt>Published</dt>
-      <dd><time datetime={isoDate(publishedAt)}>{formatDate(publishedAt)}</time></dd>
+    </div>
+  )}
+  <div class="publication">
+    <div class="date">
+      {publishedAt && <time datetime={isoDate(publishedAt)}>{formatDate(publishedAt)}</time>}
+      <span>{minutes}-minute read</span>
+    </div>
+    <div inert={preview}>
+      <ShareButtons url={url} />
     </div>
   </div>
-  <div class="item">
-    <div>
-      <dt>Reading time</dt>
-      <dd>{minutes} {minutes === 1 ? 'minute' : 'minutes'}</dd>
-    </div>
-  </div>
-</dl>
+</div>
 
 <style>
   .credits {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px 48px;
-    margin: 0;
-    padding-top: 20px;
+    display: grid;
+    gap: 10px;
+    padding-top: 10px;
     border-top: 1px solid var(--grey-300);
   }
-  .item {
+  .byline, .publication {
     display: flex;
+    gap: 12px;
     align-items: center;
-    gap: 14px;
   }
-  dt {
-    margin-bottom: 4px;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 16px;
-    letter-spacing: -0.01em;
+  .faces {
+    display: flex;
+    gap: 4px;
+  }
+  .byline :global(.writer-photo) {
+    flex: none;
+    width: 44px;
+    height: 44px;
     color: var(--grey-600);
   }
-  dd {
+  .faces.several :global(.writer-photo) {
+    width: 36px;
+    height: 36px;
+  }
+  .names {
+    display: grid;
+    gap: 4px;
+  }
+  p {
     margin: 0;
-    font-size: 16px;
+    color: var(--grey-600);
+    font-size: 14px;
     font-weight: 500;
     line-height: 20px;
     letter-spacing: -0.01em;
   }
-  dd a:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .item :global(.writer-photo) {
-    flex: none;
-    width: 48px;
-    height: 48px;
-  }
-  .dark {
-    border-top-color: rgb(255 255 255 / 0.24);
-  }
-  .dark dt {
-    color: var(--grey-300);
-  }
-  .dark dd {
+  .writer {
+    color: var(--ink);
     font-size: 15px;
     font-weight: 600;
-    color: var(--white);
+  }
+  a:is(:hover, :focus-visible) {
+    text-decoration: underline;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
+  }
+  .publication {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .publication > div {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .date {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--grey-600);
+  }
+  time {
+    color: var(--ink);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 500;
+  }
+  @media (min-width: 768px) {
+    .credits {
+      gap: 12px;
+      padding-top: 12px;
+    }
+    p, time {
+      font-size: 15px;
+    }
+    .writer {
+      font-size: 16px;
+      line-height: 22px;
+    }
+    .date {
+      flex-direction: row;
+      align-items: center;
+      gap: 16px;
+      font-size: 14px;
+      line-height: 20px;
+    }
+    time + span {
+      border-left: 1px solid var(--grey-300);
+      padding-left: 16px;
+      line-height: 14px;
+    }
   }
 </style>

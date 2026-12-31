@@ -1,0 +1,54 @@
+---
+import TertiaryLink from '../stories/TertiaryLink.astro';
+
+interface Props {
+  title: string;
+  id: string;
+  href?: string;
+  plain?: boolean;
+  label?: string;
+}
+const { title, id, href, label, plain } = Astro.props;
+---
+
+<div class:list={["heading", { plain }]} data-reveal>
+  <h2 id={id}>{title}</h2>
+  {href && label && <TertiaryLink href={href}>{label}</TertiaryLink>}
+</div>
+
+<style>
+  .heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    min-height: 51px;
+    border-top: 1px solid var(--grey-300);
+  }
+  h2 {
+    margin: 0;
+    font-size: 25px;
+    line-height: 31px;
+    letter-spacing: -0.036em;
+  }
+  @media (min-width: 768px) {
+    .heading {
+      min-height: 62px;
+      padding-top: 6px;
+    }
+    h2 {
+      font-size: 32px;
+      line-height: 38px;
+    }
+  }
+  .heading.plain {
+    padding-top: 0;
+    border-top: 0;
+    min-height: 0;
+    padding-bottom: 6px;
+  }
+  @media (min-width: 768px) {
+    .plain h2 { font-size: 29px; line-height: 36px; }
+  }
+</style>

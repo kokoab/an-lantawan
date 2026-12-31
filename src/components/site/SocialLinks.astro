@@ -1,0 +1,87 @@
+---
+/**
+ * Where to follow An Lantawan, with the logos. The one place social links are built: the
+ * menu, the footer, About and Sumat all use it, and the addresses come from the Site text
+ * settings (`site.facebook_url`, `site.instagram_url`). A network with no address is left out.
+ * Sharing a story is a different job: see ShareButtons.
+ */
+import FacebookIcon from '../../assets/icons/social/facebook.svg';
+import InstagramIcon from '../../assets/icons/social/instagram.svg';
+
+interface Props {
+  facebookUrl?: string;
+  instagramUrl?: string;
+  /** `links` are text links with the logo; `buttons` are the site's square buttons. */
+  variant?: 'links' | 'buttons';
+  /** Button colour: `secondary` is white with a grey stroke, `sunrise` is the yellow fill. */
+  tone?: 'secondary' | 'sunrise';
+  /** Says "Follow on Facebook" instead of just "Facebook". */
+  follow?: boolean;
+  layout?: 'row' | 'column';
+  class?: string;
+}
+
+const {
+  facebookUrl = '',
+  instagramUrl = '',
+  variant = 'links',
+  tone = 'secondary',
+  follow = false,
+  layout = 'row',
+  class: className,
+} = Astro.props;
+
+const networks = [
+  { name: 'Facebook', href: facebookUrl, Icon: FacebookIcon },
+  { name: 'Instagram', href: instagramUrl, Icon: InstagramIcon },
+].filter((n) => n.href);
+---
+
+{
+  networks.length > 0 && (
+    <ul class:list={['social', variant, layout, className]}>
+      {networks.map(({ name, href, Icon }) => (
+        <li>
+          <a class:list={[variant === 'buttons' && ['btn', `btn-${tone}`]]} href={href} target="_blank" rel="noopener">
+            <Icon class="logo" />
+            <span>{follow ? `Follow on ${name}` : name}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<style>
+  .social {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .column {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .logo {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+  }
+  .links a:is(:hover, :focus-visible) span {
+    text-decoration: underline;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
+  }
+  .buttons {
+    gap: 10px;
+  }
+</style>

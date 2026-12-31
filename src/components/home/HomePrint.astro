@@ -1,100 +1,54 @@
 ---
-/** The newest print issue: its cover, title and a way in. Hidden until there is one. */
-import type { Issue } from '../../db/queries/issues';
-import { formatMonth } from '../../lib/format';
+import type { listShelf } from '../../db/queries/home';
 import IssueCover from '../print/IssueCover.astro';
+import HomeHeading from './HomeHeading.astro';
 
 interface Props {
-  issue: Issue;
+  issues: Awaited<ReturnType<typeof listShelf>>;
 }
-
-const { issue } = Astro.props;
-const kind = issue.kind === 'newsletter' ? 'Newsletter' : 'Special publication';
+const { issues } = Astro.props;
 ---
 
-<section class="band framed print" aria-labelledby="print-title">
-  <a class="cover" href={`/print/${issue.slug}`} tabindex="-1" aria-hidden="true">
-    <IssueCover issue={issue} />
-  </a>
-  <div class="text">
-    <p class="kicker">In print</p>
-    <h2 id="print-title">
-      <a href={`/print/${issue.slug}`}>{issue.title}</a>
-    </h2>
-    <p class="meta">{kind}, {formatMonth(issue.publishedOn)}</p>
-    {issue.description && <p class="description">{issue.description}</p>}
-    <div class="actions">
-      <a class="btn btn-primary" href={`/print/${issue.slug}`}>Read the issue</a>
-      <a class="btn btn-secondary" href="/print">All print issues</a>
-    </div>
+<section aria-labelledby="print-title">
+  <HomeHeading title="Print issues" id="print-title" />
+  <div class="shelf">
+    {issues.map((issue) => (
+      <a class="story-link" data-reveal href={`/print/${issue.slug}`}>
+        <div class="story-art"><div class="photo-crop"><IssueCover issue={issue} /></div></div>
+        <h3 class="story-title">{issue.title}</h3>
+        {issue.pages && <span>{issue.pages} {issue.pages === 1 ? 'page' : 'pages'}</span>}
+      </a>
+    ))}
   </div>
 </section>
 
 <style>
-  .print {
-    display: flex;
-    flex-direction: column;
-    gap: 28px;
-    padding-block: 64px 72px;
+  .shelf {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 14px;
+    margin-top: 12px;
   }
-  p,
-  h2 {
-    margin: 0;
+  .story-art :global(.cover) { aspect-ratio: 1 / 1.414; }
+  h3 {
+    margin: 10px 0 4px;
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
   }
-  .cover {
-    width: min(100%, 280px);
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-  }
-  .kicker,
-  .meta {
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 18px;
+  span {
     color: var(--grey-600);
+    font-size: 13px;
+    line-height: 18px;
   }
-  h2 {
-    font-size: 36px;
-    font-weight: 700;
-    line-height: 40px;
-    letter-spacing: -0.04em;
-    text-wrap: pretty;
-  }
-  h2 a:hover {
-    text-decoration: underline;
-    text-underline-offset: 5px;
-  }
-  .description {
-    max-width: 560px;
-    font-size: 17px;
-    line-height: 26px;
-    letter-spacing: -0.01em;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding-top: 8px;
-  }
-
-  @media (min-width: 1024px) {
-    .print {
-      flex-direction: row;
-      align-items: center;
-      gap: 64px;
-      padding-block: 104px 120px;
+  @media (min-width: 768px) {
+    .shelf {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 24px;
+      margin-top: 20px;
     }
-    .cover {
-      flex: none;
-      width: 320px;
-    }
-    h2 {
-      font-size: 48px;
-      line-height: 52px;
-    }
+    h3 { margin-top: 14px; font-size: 20px; line-height: 25px; }
+    span { font-size: 14px; }
   }
 </style>

@@ -1,21 +1,21 @@
 ---
 import Portrait from '../components/site/Portrait.astro';
+import SocialLinks from '../components/site/SocialLinks.astro';
 import { schoolYear } from '../core/forms';
 import { settingDefaults } from '../core/settings';
 import { db } from '../db/client';
+import { requestPrompt } from '../db/queries/page-data';
 import { getEditorialBoard } from '../db/queries/people';
 import { getSettings } from '../db/queries/settings';
-import { currentPrompt } from '../db/queries/sumat';
 import Site from '../layouts/Site.astro';
 
 // ?board=2025-2026 shows an earlier year's board; anything else shows the current one.
 const asked = schoolYear.safeParse(Astro.url.searchParams.get('board') ?? '');
-const [s, board, prompt] = await Promise.all([
+const [s, board] = await Promise.all([
   getSettings(
     db,
     settingDefaults(
-      'about.headline',
-      'about.intro',
+      'about.show_sumat',
       'about.how_we_work',
       'about.contact',
       'about.join_title',
@@ -23,23 +23,20 @@ const [s, board, prompt] = await Promise.all([
       'about.join_note',
       'site.tagline',
       'site.facebook_url',
+      'site.instagram_url',
     ),
   ),
   getEditorialBoard(db, asked.success ? asked.data : null),
-  currentPrompt(db),
 ]);
+const prompt = s['about.show_sumat'] ? await requestPrompt(db, Astro.request) : null;
 // "2025–2026" with non-breaking joins so the years never split across lines.
 const year = board.year?.replace(/\s*[-–]\s*/, '⁠–⁠');
 const boardHref = (y: string) => `/about?board=${y.replace('–', '-')}#editorial-board`;
 ---
 
-<Site title="About" description={s['about.intro'] || undefined} current="about">
+<Site title="About" description={s['site.tagline']} current="about">
   <section class="band framed head">
-    <h1>{s['about.headline']}</h1>
-    <div class="intro">
-      {s['about.intro'] && <p>{s['about.intro']}</p>}
-      <p class="tagline">{s['site.tagline']}</p>
-    </div>
+    <h1 class="arrive">{s['site.tagline']}</h1>
   </section>
 
   {
@@ -124,7 +121,7 @@ const boardHref = (y: string) => `/about?board=${y.replace('–', '-')}#editoria
     </div>
     <div class="join-action">
       {s['about.join_note'] && <p>{s['about.join_note']}</p>}
-      <a class="btn btn-sunrise" href={s['site.facebook_url']} target="_blank" rel="noopener">Follow us on Facebook</a>
+      <SocialLinks facebookUrl={s['site.facebook_url']} instagramUrl={s['site.instagram_url']} variant="buttons" tone="sunrise" follow />
     </div>
   </section>
 </Site>
@@ -145,32 +142,16 @@ const boardHref = (y: string) => `/about?board=${y.replace('–', '-')}#editoria
   }
 
   .head {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    padding-block: 56px 64px;
+    padding-block: 48px 56px;
   }
   h1 {
+    max-width: 23ch;
     font-size: 40px;
     font-weight: 700;
     line-height: 1.05;
     letter-spacing: -0.05em;
-    text-wrap: pretty;
+    text-wrap: balance;
   }
-  .intro {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    font-size: 17px;
-    line-height: 26px;
-    letter-spacing: -0.01em;
-    color: var(--grey-600);
-  }
-  .tagline {
-    font-weight: 600;
-    color: var(--ink);
-  }
-
   .how {
     padding-block: 56px 64px;
   }
@@ -219,9 +200,10 @@ const boardHref = (y: string) => `/about?board=${y.replace('–', '-')}#editoria
     color: var(--grey-600);
     font-weight: 400;
   }
-  .years a:hover {
+  .years a:is(:hover, :focus-visible) {
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
   }
   .board-head {
     display: flex;
@@ -264,9 +246,10 @@ const boardHref = (y: string) => `/about?board=${y.replace('–', '-')}#editoria
     line-height: 24px;
     letter-spacing: -0.01em;
   }
-  .people a:hover .name {
+  .people a:is(:hover, :focus-visible) .name {
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: var(--underline-offset);
+    text-decoration-thickness: var(--underline-thickness);
   }
   .position {
     margin-top: 4px;
@@ -363,20 +346,11 @@ const boardHref = (y: string) => `/about?board=${y.replace('–', '-')}#editoria
       line-height: 52px;
     }
     .head {
-      flex-direction: row;
-      align-items: flex-end;
-      gap: 48px;
-      padding-block: 96px 120px;
+      padding-block: 80px 88px;
     }
     h1 {
-      flex: 0 0 calc((100% - 48px) * 768 / 1168);
       font-size: 72px;
       line-height: 74px;
-    }
-    .intro {
-      flex: 1;
-      font-size: 18px;
-      line-height: 27px;
     }
     .how {
       padding-block: 96px 103px;

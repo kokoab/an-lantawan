@@ -8,7 +8,6 @@ import StoryCard from './StoryCard.astro';
 
 interface Props {
   title: string;
-  intro: string | null;
   /** The filter row: All stories plus each top-level section. */
   filters: Array<{ label: string; href: string; current: boolean }>;
   lead: StorySummary | null;
@@ -19,11 +18,11 @@ interface Props {
   pageHref: (page: number) => string;
 }
 
-const { title, intro, filters, lead, grid, total, page, pages, pageHref } = Astro.props;
+const { title, filters, lead, grid, total, page, pages, pageHref } = Astro.props;
 const shown = (lead ? 1 : 0) + grid.length;
 ---
 
-<PageHead title={title} intro={intro} filters={filters} filtersLabel="Sections" />
+<PageHead title={title} filters={filters} filtersLabel="Sections" />
 
 <slot name="after-head" />
 

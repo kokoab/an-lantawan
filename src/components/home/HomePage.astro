@@ -3,44 +3,27 @@
  * The homepage's blocks. The live homepage reads everything from the database; the admin
  * preview passes the choices it hasn't saved yet.
  */
-import { settingDefaults } from '../../core/settings';
 import { festivalDay, manilaDay } from '../../core/sportsfest/display';
 import { db } from '../../db/client';
 import { getHomepage } from '../../db/queries/home';
-import { getSettings } from '../../db/queries/settings';
 import { getSportsfest, getTally } from '../../db/queries/sportsfest';
-import { getSection } from '../../db/queries/stories';
-import { currentPrompt } from '../../db/queries/sumat';
 import HomeHero from './HomeHero.astro';
 import HomeMoreNews from './HomeMoreNews.astro';
 import HomeOpinion from './HomeOpinion.astro';
 import HomePrint from './HomePrint.astro';
-import HomeSumat from './HomeSumat.astro';
 import HomeTally from './HomeTally.astro';
 
 interface Props {
   preview?: {
     pinnedId: number | null;
-    prompt: string;
-    sumatBand: boolean;
     sportsfestBanner: boolean;
   };
 }
 const { preview } = Astro.props;
 
-const [home, prompt, opinionSection, copy] = await Promise.all([
-  getHomepage(db, preview && { pinnedId: preview.pinnedId }),
-  currentPrompt(db),
-  getSection(db, 'opinion'),
-  getSettings(db, {
-    ...settingDefaults('sumat.home_tagline', 'sumat.home_note'),
-    'home.sportsfest_banner': true,
-    'home.sumat_band': true,
-  }),
-]);
-const banner = preview ? preview.sportsfestBanner : copy['home.sportsfest_banner'];
-const sumatBand = preview ? preview.sumatBand : copy['home.sumat_band'];
-const promptText = prompt ? preview?.prompt.trim() || prompt.text : null;
+const home = await getHomepage(db, preview && { pinnedId: preview.pinnedId });
+const banner = preview ? preview.sportsfestBanner : home.sportsfestBanner;
+const desks = ['news', 'features', 'sports', 'opinion'] as const;
 // While a Sportsfest is on, its tally leads the homepage unless editors turned the banner off.
 const sf = banner ? await getSportsfest(db) : null;
 const live = sf?.status === 'ongoing' ? sf : null;
@@ -52,32 +35,33 @@ const tally = live ? await getTally(db, live) : [];
     <HomeTally name={live.name} year={live.year} tally={tally} day={festivalDay(live.startsOn, live.endsOn, manilaDay(new Date()))} />
   )
 }
-{home.lead && <HomeHero lead={home.lead} minutes={home.leadMinutes} excerpt={home.leadExcerpt} latest={home.latest} />}
-{
-  promptText && sumatBand && (
-    <HomeSumat prompt={promptText} letters={home.letters} tagline={copy['sumat.home_tagline']} note={copy['sumat.home_note']} />
-  )
-}
-{home.more.length > 0 && <HomeMoreNews stories={home.more} />}
-{home.features.length > 0 && <HomeMoreNews stories={home.features} title="Features" href="/features" linkLabel="All features" id="features-title" />}
-{home.opinion.length > 0 && <HomeOpinion intro={opinionSection?.description ?? null} pieces={home.opinion} />}
-{home.explainers.length > 0 && <HomeMoreNews stories={home.explainers} title="Explainers" href="/explainers" linkLabel="All explainers" id="explainers-title" />}
-{home.latestIssue && <HomePrint issue={home.latestIssue} />}
-{
-  !home.lead && (
-    <section class="band framed empty">
-      <h1>No stories yet</h1>
-    </section>
-  )
-}
+<div class="band framed edition">
+  {home.cartoons.length > 0 && <HomeOpinion title={home.titles.opinion ?? 'Opinion'} cartoons={home.cartoons} />}
+  {home.lead ? (
+    <HomeHero lead={home.lead} writers={home.leadWriters} minutes={home.leadMinutes} excerpt={home.leadExcerpt} latest={home.latest} />
+  ) : <h1>No stories yet</h1>}
+  <div class="coverage">
+    {desks.map((desk) => home[desk].length > 0 && (
+      <HomeMoreNews stories={home[desk]} desk={desk} title={home.titles[desk] ?? desk} />
+    ))}
+    {home.explainers.length > 0 && <HomeMoreNews stories={home.explainers} desk="explainers" title="Explainers" intro={home.explainerIntro} />}
+    {home.shelf.length > 0 && <HomePrint issues={home.shelf} />}
+  </div>
+</div>
 
 <style>
-  .empty {
-    padding-block: 96px;
+  .edition {
+    padding-bottom: 24px;
+    overflow-wrap: anywhere;
   }
-  .empty h1 {
-    margin: 0;
-    font-size: 48px;
-    letter-spacing: -0.04em;
+  .edition.framed::before { display: none; }
+  .coverage { display: grid; gap: 32px; }
+  h1 { margin: 0; padding-block: 96px; font-size: 48px; letter-spacing: -0.04em; }
+  @media (max-width: 767px) {
+    .edition { --gutter: 16px; }
+  }
+  @media (min-width: 768px) {
+    .edition { padding-bottom: 56px; }
+    .coverage { gap: 48px; }
   }
 </style>

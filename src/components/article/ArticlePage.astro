@@ -1,0 +1,263 @@
+---
+import { articleCover } from '../../core/content/article-cover';
+import { readingMinutes } from '../../core/content/reading';
+import { db } from '../../db/client';
+import { listBesideStory, type StoryPage } from '../../db/queries/story-page';
+import { storyLabel, storyUrl } from '../../lib/urls';
+import Blocks from '../content/Blocks.astro';
+import StoryPhoto from '../stories/StoryPhoto.astro';
+import ArticleSidebar from './ArticleSidebar.astro';
+import Credits from './Credits.astro';
+import ReadNext from './ReadNext.astro';
+
+interface Props {
+  story: StoryPage;
+  preview?: boolean;
+}
+
+const { story, preview = false } = Astro.props;
+const beside = await listBesideStory(db, story);
+const isOpinion = story.section.slug === 'opinion' || story.section.parentSlug === 'opinion';
+const label = isOpinion && story.kind === 'opinion' ? 'Opinion' : storyLabel(story);
+const cover = isOpinion && !story.cartoonOnTop ? null : story.cover;
+const { blocks, caption, alt } = articleCover(cover, story.body.content);
+const url = new URL(storyUrl(story), import.meta.env.DEV ? Astro.url : Astro.site).toString();
+---
+
+<div class="band framed article-layout">
+  <article data-reading-article>
+    <header>
+      <span class="pill arrive">{label}</span>
+      <h1 class="arrive">{story.title}</h1>
+      {story.dek && <p class="dek arrive">{story.dek}</p>}
+      <Credits
+        credits={story.credits}
+        publishedAt={story.publishedAt}
+        minutes={readingMinutes(story.body)}
+        opinion={isOpinion}
+        writerPhoto={story.writerPhoto}
+        url={url}
+        preview={preview}
+      />
+    </header>
+    {cover && (
+      <figure class="arrive">
+        <StoryPhoto cover={{ ...cover, alt: alt || story.title }} hero eager sizes="(min-width: 1280px) 768px, (min-width: 1024px) 62vw, 100vw" />
+        {caption && <figcaption>{caption}</figcaption>}
+      </figure>
+    )}
+    <div class="prose">
+      <Blocks blocks={blocks} />
+    </div>
+    {story.tags.length > 0 && (
+      <nav aria-label="Tags">
+        {story.tags.map((tag) => <a href={`/tags/${tag.slug}`}>{tag.name}</a>)}
+      </nav>
+    )}
+  </article>
+  <ArticleSidebar beside={beside} />
+  <ReadNext
+    title="Read next"
+    stories={beside.next}
+    allHref={`/${isOpinion ? 'opinion' : story.section.slug}`}
+    allLabel={`All ${(isOpinion ? 'opinion' : story.section.name).toLowerCase()}`}
+  />
+</div>
+
+<style>
+  .article-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+    padding-block: 18px 24px;
+    overflow-wrap: anywhere;
+  }
+  .article-layout.framed::before {
+    content: none;
+  }
+  article, header {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  article {
+    align-self: start;
+  }
+  header {
+    gap: 12px;
+  }
+  .pill {
+    align-self: flex-start;
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 35px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+  }
+  .dek {
+    margin: 0;
+    font-size: 18px;
+    line-height: 27px;
+    letter-spacing: -0.01em;
+    color: var(--grey-600);
+  }
+  figure {
+    margin: 0;
+  }
+  figcaption {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--grey-600);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    border-top: 1px solid var(--grey-300);
+    padding-top: 12px;
+    color: var(--grey-600);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  nav a {
+    text-decoration: underline;
+    text-underline-offset: var(--underline-offset);
+  }
+  nav a:is(:hover, :focus-visible) {
+    color: var(--ink);
+  }
+  /* Story text */
+  .prose {
+    max-width: 724px;
+    font-size: 18px;
+    line-height: 28px;
+    letter-spacing: -0.0065em;
+  }
+  .prose :global(p) {
+    margin: 0 0 var(--paragraph-gap, 17px);
+  }
+  .prose :global(h2),
+  .prose :global(h3),
+  .prose :global(h4) {
+    margin: 0 0 var(--paragraph-gap, 17px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+  .prose :global(h2) {
+    font-size: 26px;
+    line-height: 31px;
+  }
+  .prose :global(h3) {
+    font-size: 24px;
+    line-height: 30px;
+  }
+  .prose :global(h4) {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  .prose :global(a) {
+    text-decoration: underline;
+    text-underline-offset: var(--underline-offset);
+  }
+  .prose :global(ul),
+  .prose :global(ol) {
+    margin: 0 0 var(--paragraph-gap, 17px);
+    padding-left: 24px;
+  }
+  .prose :global(li > p) {
+    margin-bottom: 8px;
+  }
+  .prose :global(blockquote) {
+    margin: 32px 0;
+    padding: 28px 0;
+    border-top: 3px solid var(--ink);
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 34px;
+    letter-spacing: -0.03em;
+  }
+  .prose :global(blockquote p:last-child) {
+    margin-bottom: 0;
+  }
+  .prose :global(figure) {
+    margin: 32px 0;
+  }
+  .prose :global(figure img) {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--grey-300);
+    background: var(--grey-100);
+  }
+  .prose :global(figcaption) {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--grey-600);
+  }
+  .prose :global(.embed) {
+    position: relative;
+    margin: 32px 0;
+    aspect-ratio: 16 / 9;
+    background: var(--grey-100);
+  }
+  .prose :global(.embed iframe) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .prose :global(hr) {
+    margin: 40px 0;
+    border: 0;
+    border-top: 1px solid var(--grey-300);
+  }
+  .prose > :global(:first-child) {
+    margin-top: 0;
+  }
+  .prose > :global(:last-child) {
+    margin-bottom: 0;
+  }
+  @media (min-width: 768px) {
+    article {
+      gap: 20px;
+    }
+    header {
+      gap: 14px;
+    }
+    h1 {
+      font-size: 46px;
+      line-height: 49px;
+    }
+    .dek {
+      font-size: 22px;
+      line-height: 32px;
+    }
+    .prose {
+      --paragraph-gap: 20px;
+      font-size: 20px;
+      line-height: 32px;
+    }
+    .prose :global(h2) {
+      font-size: 32px;
+      line-height: 38px;
+    }
+    .prose :global(blockquote) {
+      font-size: 32px;
+      line-height: 40px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .article-layout {
+      grid-template-columns: minmax(0, 768fr) minmax(0, 400fr);
+      gap: 44px 48px;
+      padding-block: 24px 54px;
+    }
+  }
+</style>

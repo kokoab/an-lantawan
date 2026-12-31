@@ -48,7 +48,7 @@ function embedSrc(e: Embed): string | null {
         );
       case 'blockquote':
         return (
-          <blockquote>
+          <blockquote data-reveal>
             <Astro.self blocks={b.content} />
           </blockquote>
         );
@@ -63,7 +63,7 @@ function embedSrc(e: Embed): string | null {
       }
       case 'image':
         return b.attrs.key ? (
-          <figure>
+          <figure data-reveal>
             <img src={mediaUrl(b.attrs.key)} srcset={photoSrcset(b.attrs.key, null)} sizes="(min-width: 768px) 720px, 100vw" alt={b.attrs.alt} loading="lazy" decoding="async" />
             {b.attrs.caption && <figcaption>{b.attrs.caption}</figcaption>}
           </figure>
@@ -86,7 +86,7 @@ function embedSrc(e: Embed): string | null {
         return <hr />;
       case 'infoBox':
         return (
-          <aside class="info-box">
+          <aside class="info-box" data-reveal>
             {b.attrs.title && <p class="info-title">{b.attrs.title}</p>}
             <dl>
               {b.attrs.rows.map((r) => (
