@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest';
-import { isPageAsset, pageAssetKeys, pageBoxes, pageImageKey, pageIndexKey } from './page-images';
+import {
+  isPageAsset,
+  MAX_INDEX_BYTES,
+  pageAssetKeys,
+  pageBoxes,
+  pageImageKey,
+  pageIndexKey,
+  pageZoomKey,
+  zoomSize,
+} from './page-images';
 
 it('checks the page count and dimensions before using the image index', () => {
   const a = { width: 595.276, height: 841.89 };
@@ -24,6 +33,33 @@ it('keeps all generated pages and their index out of the long-lived cache and de
   const keys = pageAssetKeys(key);
   expect(keys).toContain(pageIndexKey(key));
   expect(keys).toContain(pageImageKey(key, 48));
+  expect(keys).toContain(pageZoomKey(key, 48));
   expect(keys.every(isPageAsset)).toBe(true);
   expect(isPageAsset('uploads/photo.w480.webp')).toBe(false);
+});
+
+it('rounds only the short side up and validates the entire tile directory', () => {
+  const a = { width: 400, height: 600 };
+  expect(zoomSize(a)).toEqual({ width: 2747, height: 4120 });
+  expect(zoomSize({ width: 600, height: 400 })).toEqual({ width: 4120, height: 2747 });
+  const tiles = Array(15).fill(200);
+  expect(pageBoxes([{ ...a, tiles }, a], 2)).toEqual([{ ...a, tiles }, a]);
+  for (const bad of [
+    null,
+    'x',
+    [],
+    tiles.slice(1),
+    [...tiles, 200],
+    ...[0, 27, 100.5, 6000000, '60'].map((x) => [x, ...tiles.slice(1)]),
+    Array(15).fill(3000000),
+  ]) {
+    expect(pageBoxes([{ ...a, tiles: bad }], 1)).toBeUndefined();
+  }
+  const full = Array(48).fill({
+    width: 999.123456789,
+    height: 999.123456789,
+    tiles: Array(25).fill(1000000),
+  });
+  expect(pageBoxes(full, 48)).toEqual(full);
+  expect(JSON.stringify(full).length).toBeLessThan(MAX_INDEX_BYTES);
 });

@@ -7,6 +7,7 @@ import { testDb } from '../db/test-db';
 const state = vi.hoisted(() => ({
   db: null as unknown,
   objects: new Map<string, Uint8Array>(),
+  metadata: new Map<string, Record<string, string>>(),
   afterPut: async () => {},
 }));
 vi.mock('cloudflare:workers', () => ({
@@ -15,11 +16,20 @@ vi.mock('cloudflare:workers', () => ({
       list: async ({ prefix }: { prefix: string }) => ({
         objects: [...state.objects.keys()]
           .filter((key) => key.startsWith(prefix))
-          .map((key) => ({ key })),
+          .map((key) => ({
+            key,
+            size: state.objects.get(key)?.length,
+            customMetadata: state.metadata.get(key),
+          })),
       }),
-      put: async (key: string, bytes: Uint8Array, options: { onlyIf: Headers }) => {
+      put: async (
+        key: string,
+        bytes: Uint8Array,
+        options: { onlyIf: Headers; customMetadata: Record<string, string> },
+      ) => {
         if (options.onlyIf.get('If-None-Match') === '*' && state.objects.has(key)) return null;
         state.objects.set(key, bytes);
+        state.metadata.set(key, options.customMetadata);
         await state.afterPut();
         return { key };
       },
@@ -58,6 +68,7 @@ function jpeg(width: number, height: number) {
 function send(body: Uint8Array, query = `id=${id}`, length: string | null = String(body.length)) {
   const url = new URL(`https://example.test/api/admin/pdf-preview?${query}`);
   const headers = new Headers(length === null ? {} : { 'Content-Length': length });
+  headers.set('Content-Type', 'application/octet-stream');
   const request = new Request(url, { method: 'POST', body: body as BodyInit, headers });
   return POST({ url, request } as Parameters<typeof POST>[0]);
 }
@@ -66,6 +77,7 @@ beforeEach(async () => {
   context = testDb();
   state.db = context.db;
   state.objects.clear();
+  state.metadata.clear();
   state.afterPut = async () => {};
   const [row] = await context.db
     .insert(media)
@@ -167,5 +179,55 @@ it('rejects invalid fitted pages and malformed indexes', async () => {
   for (const text of ['{', '[]', '[{"width":0,"height":1}]']) {
     expect((await send(new TextEncoder().encode(text), `id=${id}&index=1`)).status).toBe(422);
   }
+  expect(state.objects.size).toBe(0);
+});
+
+// White VP8L tiles, 512 × 1024 and 512 × 24, with odd-sized chunks and RIFF padding.
+const tile = Buffer.from(
+  'UklGRjoAAABXRUJQVlA4TC0AAAAv/8H/AAfQ//73v/8BgUCyv/gIRfQ/4z//+c9//vOf//znP//5z3/+85///F8A',
+  'base64',
+);
+const end = Buffer.from('UklGRiQAAABXRUJQVlA4TBcAAAAv/8EFAAfQ//73v/9hABLC//1SRP9T/wA=', 'base64');
+const parts = [tile, tile, tile, tile, end];
+const pack = Buffer.concat(parts);
+
+it('activates only a matching pack and fitted image, then removes both with the PDF', async () => {
+  const box = { width: 512, height: 4120, tiles: parts.map((part) => part.length) };
+  const commit = (page = box) =>
+    send(new TextEncoder().encode(JSON.stringify([page])), `id=${id}&index=1`);
+  const fitted = createCanvas(224, 1800).encodeSync('webp', 90);
+  expect((await send(fitted, `id=${id}&page=1`)).status).toBe(200);
+  expect((await commit()).status).toBe(422);
+  expect((await send(pack, `id=${id}&zoom=1`)).status).toBe(200);
+  expect((await send(pack, `id=${id}&zoom=1`)).status).toBe(409);
+  expect(state.objects.get(`${key}.p1.zoom`)).toEqual(new Uint8Array(pack));
+  expect((await commit({ ...box, tiles: [...box.tiles].reverse() })).status).toBe(422);
+  expect((await commit({ ...box, width: 4120, height: 512 })).status).toBe(422);
+  expect((await commit({ ...box, tiles: box.tiles.map((size) => size + 2) })).status).toBe(422);
+  expect((await commit()).status).toBe(200);
+  await removeStored(key);
+  expect(state.objects.size).toBe(0);
+});
+
+it('rejects incomplete, reordered, lossy and oversized zoom uploads', async () => {
+  const query = `id=${id}&zoom=1`;
+  for (const page of ['0', '49', '2&page=1', '2&index=1', 'x']) {
+    expect((await send(pack, `id=${id}&zoom=${page}`)).status).toBe(422);
+  }
+  const lossy = Buffer.from(pack);
+  lossy.write('VP8 ', 12);
+  const badChunk = Buffer.from(pack);
+  badChunk.writeUInt32LE(50, 16);
+  for (const body of [
+    lossy,
+    badChunk,
+    pack.slice(0, -1),
+    Buffer.concat([...parts].reverse()),
+    Buffer.concat([...parts, end]),
+    Buffer.concat(Array(26).fill(tile)),
+  ]) {
+    expect((await send(body, query)).status).toBe(422);
+  }
+  expect((await send(pack, query, String(32 * 1024 * 1024 + 1))).status).toBe(413);
   expect(state.objects.size).toBe(0);
 });

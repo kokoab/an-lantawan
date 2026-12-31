@@ -1,7 +1,17 @@
 import { env } from 'cloudflare:workers';
 import type { APIRoute } from 'astro';
 import { imageSize } from 'image-size';
-import { PAGE_EDGE, pageBoxes, pageImageKey, pageIndexKey } from '../../../core/page-images';
+import {
+  MAX_INDEX_BYTES,
+  MAX_ZOOM_BYTES,
+  PAGE_EDGE,
+  pageBoxes,
+  pageImageKey,
+  pageIndexKey,
+  pageZoomKey,
+  zoomPack,
+  zoomSize,
+} from '../../../core/page-images';
 import {
   TURN_COLUMNS,
   TURN_HEIGHT,
@@ -58,9 +68,22 @@ async function completeIndex(key: string, bytes: Uint8Array) {
   }
   const boxes = Array.isArray(value) && pageBoxes(value, value.length);
   if (!boxes) return;
-  const { objects } = await env.MEDIA.list({ prefix: `${key}.p`, limit: TURN_LIMIT + 1 });
-  const keys = new Set(objects.map((object) => object.key));
-  if (!boxes.every((_, i) => keys.has(pageImageKey(key, i + 1)))) return;
+  const { objects } = await env.MEDIA.list({
+    prefix: `${key}.p`,
+    limit: 2 * TURN_LIMIT + 1,
+    include: ['customMetadata'],
+  });
+  const files = new Map(objects.map((object) => [object.key, object]));
+  for (const [i, box] of boxes.entries()) {
+    const image = files.get(pageImageKey(key, i + 1));
+    if (!image?.size || image.size > MAX_SHEET_BYTES) return;
+    if (!box.tiles) continue;
+    const pack = files.get(pageZoomKey(key, i + 1));
+    if (pack?.size !== box.tiles.reduce((sum, size) => sum + size, 0)) return;
+    // Matching totals alone would allow wrong byte offsets or a transposed grid.
+    if (pack.customMetadata?.grid !== JSON.stringify({ ...zoomSize(box), tiles: box.tiles }))
+      return;
+  }
   return new TextEncoder().encode(JSON.stringify(boxes));
 }
 
@@ -72,7 +95,11 @@ export const POST: APIRoute = async (context) => {
   if (!Number.isSafeInteger(length) || length < 1) return refuse('Send the previews.', 411);
   const index = url.searchParams.has('index');
   const page = url.searchParams.get('page');
-  if (length > (index ? 8192 : MAX_SHEET_BYTES)) return refuse('Those previews are too big.', 413);
+  const zoom = url.searchParams.get('zoom');
+  if (Number(index) + Number(page !== null) + Number(zoom !== null) > 1)
+    return refuse('Invalid page.', 422);
+  if (length > (index ? MAX_INDEX_BYTES : zoom !== null ? MAX_ZOOM_BYTES : MAX_SHEET_BYTES))
+    return refuse('Those previews are too big.', 413);
 
   const id = idParam(url.searchParams.get('id'));
   const pdf = id === null ? null : await getMedia(db, id);
@@ -83,24 +110,37 @@ export const POST: APIRoute = async (context) => {
   let key = turnSheetKey(pdf.key);
   let contentType = 'image/jpeg';
   let body: Uint8Array<ArrayBuffer> | undefined;
-  if (index && page === null) {
+  const customMetadata: Record<string, string> = { uploadedBy: String(editor.id) };
+  if (index) {
     key = pageIndexKey(pdf.key);
     contentType = 'application/json';
     body = await completeIndex(pdf.key, bytes);
-  } else if (page !== null && !index) {
+  } else if (page !== null) {
     const n = idParam(page);
     if (!n || n > TURN_LIMIT) return refuse('Invalid page.', 422);
     key = pageImageKey(pdf.key, n);
     contentType = 'image/webp';
     body = await fittedPage(bytes);
-  } else if (!index && isTurnSheet(bytes)) {
+  } else if (zoom !== null) {
+    const n = idParam(zoom);
+    if (!n || n > TURN_LIMIT) return refuse('Invalid page.', 422);
+    contentType = 'application/octet-stream';
+    if (request.headers.get('Content-Type') !== contentType)
+      return refuse('Invalid tile format.', 415);
+    const grid = zoomPack(bytes);
+    if (grid) {
+      key = pageZoomKey(pdf.key, n);
+      customMetadata.grid = JSON.stringify(grid);
+      body = bytes;
+    }
+  } else if (isTurnSheet(bytes)) {
     body = bytes;
   }
   if (!body) return refuse('Those previews couldn’t be read.', 422);
   const stored = await env.MEDIA.put(key, body, {
     onlyIf: new Headers({ 'If-None-Match': '*' }),
     httpMetadata: { contentType },
-    customMetadata: { uploadedBy: String(editor.id) },
+    customMetadata,
   });
   if (!stored) return refuse('That PDF already has previews.', 409);
   // The PDF may have been deleted while this was being written; its clean-up has already run.

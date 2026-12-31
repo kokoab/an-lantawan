@@ -2,24 +2,115 @@ import type { PageBox } from './reader';
 import { TURN_LIMIT } from './turn-sheet';
 
 export const PAGE_EDGE = 1800;
+export const TILE_EDGE = 1024;
+export const ZOOM_EDGE = 4120;
+export const MAX_INDEX_BYTES = 16 * 1024;
+export const MAX_ZOOM_BYTES = 32 * 1024 * 1024;
+const MAX_TILE_BYTES = 5 * 1024 * 1024;
+const MAX_TILES = Math.ceil(ZOOM_EDGE / TILE_EDGE) ** 2;
+
+export interface PageImageBox extends PageBox {
+  /** Byte lengths in row-major order within this page's zoom file. */
+  tiles?: number[];
+}
+
 export const pageIndexKey = (pdf: string) => `${pdf}.pages.json`;
 export const pageImageKey = (pdf: string, n: number) => `${pdf}.p${n}.webp`;
-export const isPageAsset = (key: string) => /\.pdf\.p(?:ages\.json|\d+\.webp)$/i.test(key);
+export const pageZoomKey = (pdf: string, n: number) => `${pdf}.p${n}.zoom`;
+export const isPageAsset = (key: string) => /\.pdf\.p(?:ages\.json|\d+\.(?:webp|zoom))$/i.test(key);
 
 export function pageAssetKeys(key: string) {
   if (!key.toLowerCase().endsWith('.pdf')) return [];
   return [
     pageIndexKey(key),
     ...Array.from({ length: TURN_LIMIT }, (_, i) => pageImageKey(key, i + 1)),
+    ...Array.from({ length: TURN_LIMIT }, (_, i) => pageZoomKey(key, i + 1)),
   ];
 }
 
+export function zoomSize({ width, height }: PageBox): PageBox {
+  const longest = Math.max(width, height);
+  const scale = (n: number) => Math.max(1, Math.ceil((n / longest) * ZOOM_EDGE));
+  return { width: scale(width), height: scale(height) };
+}
+
+function validTiles(box: PageBox, tiles: unknown): tiles is number[] {
+  const { width, height } = zoomSize(box);
+  if (
+    !Array.isArray(tiles) ||
+    tiles.length !== Math.ceil(width / TILE_EDGE) * Math.ceil(height / TILE_EDGE)
+  )
+    return false;
+  let total = 0;
+  for (const size of tiles) {
+    if (!Number.isInteger(size) || size < 26 || size > MAX_TILE_BYTES || size % 2) return false;
+    total += size;
+  }
+  return total <= MAX_ZOOM_BYTES;
+}
+
 /** The optional index records the original PDF viewports, including rotated and mixed-size pages. */
-export function pageBoxes(value: unknown, count: number | null): PageBox[] | undefined {
+export function pageBoxes(value: unknown, count: number | null): PageImageBox[] | undefined {
   if (!Array.isArray(value) || !value.length || value.length !== count || value.length > TURN_LIMIT)
     return;
   const valid = (size: unknown) => typeof size === 'number' && size > 0 && Number.isFinite(size);
-  if (value.every((box) => valid(box?.width) && valid(box?.height))) {
-    return value.map(({ width, height }) => ({ width, height }));
+  const boxes: PageImageBox[] = [];
+  for (const box of value) {
+    if (!valid(box?.width) || !valid(box?.height)) return;
+    const { width, height, tiles } = box;
+    if (tiles !== undefined && !validTiles(box, tiles)) return;
+    boxes.push(tiles ? { width, height, tiles } : { width, height });
+  }
+  return boxes;
+}
+
+/** Read the single VP8L chunk of each simple WebP, including RIFF's even-byte padding. */
+export function zoomPack(bytes: Uint8Array): PageImageBox | undefined {
+  if (!bytes.length || bytes.length > MAX_ZOOM_BYTES) return;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const sizes: PageBox[] = [];
+  const tiles: number[] = [];
+  let area = 0;
+  for (let pos = 0; pos < bytes.length; ) {
+    if (tiles.length >= MAX_TILES || pos + 26 > bytes.length) return;
+    const tag = (offset: number) =>
+      String.fromCharCode(...bytes.subarray(pos + offset, pos + offset + 4));
+    if (tag(0) !== 'RIFF' || tag(8) !== 'WEBP' || tag(12) !== 'VP8L' || bytes[pos + 20] !== 0x2f)
+      return;
+    const length = view.getUint32(pos + 4, true) + 8;
+    const chunk = view.getUint32(pos + 16, true);
+    if (
+      chunk < 6 ||
+      length !== 20 + chunk + (chunk % 2) ||
+      length > MAX_TILE_BYTES ||
+      pos + length > bytes.length
+    )
+      return;
+    const bits = view.getUint32(pos + 21, true);
+    const width = (bits & 0x3fff) + 1;
+    const height = ((bits >>> 14) & 0x3fff) + 1;
+    if (bits >>> 29 || width > TILE_EDGE || height > TILE_EDGE) return;
+    area += width * height;
+    sizes.push({ width, height });
+    tiles.push(length);
+    pos += length;
+  }
+  // The upload has no viewport yet. Total pixel count gives the shorter edge.
+  const short = area / ZOOM_EDGE;
+  if (!Number.isInteger(short) || short > ZOOM_EDGE) return;
+  for (const [width, height] of [
+    [short, ZOOM_EDGE],
+    [ZOOM_EDGE, short],
+  ]) {
+    const columns = Math.ceil(width / TILE_EDGE);
+    if (sizes.length !== columns * Math.ceil(height / TILE_EDGE)) continue;
+    if (
+      sizes.every(
+        (tile, i) =>
+          tile.width === Math.min(TILE_EDGE, width - (i % columns) * TILE_EDGE) &&
+          tile.height === Math.min(TILE_EDGE, height - Math.floor(i / columns) * TILE_EDGE),
+      )
+    )
+      return { width, height, tiles };
   }
 }

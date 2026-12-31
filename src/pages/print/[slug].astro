@@ -1,7 +1,7 @@
 ---
 import { env } from 'cloudflare:workers';
 import Reader from '../../components/print/Reader.astro';
-import { pageBoxes, pageImageKey, pageIndexKey } from '../../core/page-images';
+import { MAX_INDEX_BYTES, pageBoxes, pageImageKey, pageIndexKey } from '../../core/page-images';
 import { parsePage } from '../../core/paging';
 import { spread } from '../../core/reader';
 import { settingDefaults } from '../../core/settings';
@@ -21,7 +21,7 @@ if (!issue) return Astro.rewrite('/404');
 const siteName = settings['site.name'];
 const boxes = await env.MEDIA.get(pageIndexKey(issue.pdfKey))
   .then(async (index) =>
-    index && index.size <= 8192 ? pageBoxes(await index.json(), issue.pages) : undefined,
+    index && index.size <= MAX_INDEX_BYTES ? pageBoxes(await index.json(), issue.pages) : undefined,
   )
   .catch(() => undefined);
 const start = Math.min(parsePage(Astro.url.searchParams.get('page')) ?? 1, boxes?.length ?? 1);
