@@ -48,12 +48,15 @@
     }
   }
 
-  const events = new AbortController();
-  const options = { signal: events.signal };
   const root = document.documentElement;
+  const introDuration = 940;
+  let ready = !print;
+  let waiting = false;
+  let events;
   let timer;
   function stop() {
     clearTimeout(timer);
+    waiting = false;
     events.abort();
     delete root.dataset.opening;
     layer.hidden = true;
@@ -67,21 +70,41 @@
       (event) => {
         if (event.target === layer) stop();
       },
-      options,
+      { signal: events.signal },
     );
     timer = setTimeout(stop, 450);
   }
 
-  layer.hidden = false;
-  root.dataset.opening = print ? 'print' : 'home';
-  for (const event of ['keydown', 'pointerdown', 'wheel', 'scroll', 'pagehide', 'focusin']) {
-    window.addEventListener(event, stop, options);
+  function show() {
+    events = new AbortController();
+    layer.classList.remove('departing');
+    layer.hidden = false;
+    root.dataset.opening = print ? 'print' : 'home';
+    for (const event of ['keydown', 'pointerdown', 'wheel', 'scroll', 'pagehide', 'focusin']) {
+      window.addEventListener(event, stop, { signal: events.signal });
+    }
+    // Loading and the intro run together. Only the slower one holds the opening.
+    timer = setTimeout(() => {
+      if (ready) return leave();
+      waiting = true;
+      // Expose the PDF link if the reader module never starts.
+      timer = setTimeout(stop, 5500 - introDuration);
+    }, introDuration);
   }
+
   if (print) {
-    document.addEventListener('reader-settled', leave, options);
-    // Give access to the PDF link even if the reader module never starts.
-    timer = setTimeout(stop, 5500);
-  } else {
-    timer = setTimeout(leave, 940);
+    document.addEventListener(
+      'reader-settled',
+      () => {
+        ready = true;
+        if (waiting) leave();
+      },
+      { once: true },
+    );
+    // A page-cache restore reuses the canvas and doesn't rerun this script.
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) show();
+    });
   }
+  show();
 })();
