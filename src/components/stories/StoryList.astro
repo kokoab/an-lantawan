@@ -1,6 +1,7 @@
 ---
 /** Section head, lead story, story grid and pagination: News, Opinion, Features, Sports and All stories. */
 import type { StorySummary } from '../../db/queries/stories';
+import sectionScript from '../../scripts/story-sections.js?raw';
 import PageHead from '../site/PageHead.astro';
 import LeadStory from './LeadStory.astro';
 import Pagination from './Pagination.astro';
@@ -22,7 +23,21 @@ const { title, filters, lead, grid, total, page, pages, pageHref } = Astro.props
 const shown = (lead ? 1 : 0) + grid.length;
 ---
 
-<PageHead title={title} filters={filters} filtersLabel="Sections" />
+<!-- Restore before the browser captures the incoming view transition. -->
+<script is:inline set:html={sectionScript}></script>
+<PageHead title={title} filters={filters} filtersLabel="Sections" filtersId="story-sections" />
+
+<style is:global>
+  /* Keep the controls separate from the page's slide. The changed selection
+     crossfades in place while the heading and stories move. */
+  #story-sections {
+    view-transition-name: story-sections;
+  }
+  ::view-transition-group(story-sections) {
+    animation-duration: var(--t-hover);
+    animation-timing-function: var(--settle);
+  }
+</style>
 
 <slot name="after-head" />
 

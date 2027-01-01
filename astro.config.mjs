@@ -26,10 +26,11 @@ function copyPdfAssets() {
 // from an older build (which names scripts that no longer exist) is never served after a deploy.
 const BUILD_ID = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
 
-// The pre-paint welcome runs inline. Authorize exactly the source Opening.astro embeds.
-const openingHash = createHash('sha256')
-  .update(readFileSync(new URL('./src/scripts/opening.js', import.meta.url)))
-  .digest('base64');
+// These run before first paint. Authorize exactly the source each component embeds.
+const scriptHashes = ['opening.js', 'story-sections.js'].map((file) => {
+  const script = readFileSync(new URL(`./src/scripts/${file}`, import.meta.url));
+  return `sha256-${createHash('sha256').update(script).digest('base64')}`;
+});
 
 export default defineConfig({
   site: 'https://anlantawan.com',
@@ -64,7 +65,7 @@ export default defineConfig({
       styleDirective: { resources: ["'self'", 'https://fonts.googleapis.com'] },
       scriptDirective: {
         resources: ["'self'", 'https://challenges.cloudflare.com'],
-        hashes: [`sha256-${openingHash}`],
+        hashes: scriptHashes,
       },
     },
   },

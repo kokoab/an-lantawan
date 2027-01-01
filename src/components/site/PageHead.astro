@@ -11,9 +11,10 @@ interface Props {
   intro?: string | null;
   filters?: Filter[];
   filtersLabel?: string;
+  filtersId?: string;
 }
 
-const { title, intro, filters = [], filtersLabel = 'Filter' } = Astro.props;
+const { title, intro, filters = [], filtersLabel = 'Filter', filtersId } = Astro.props;
 ---
 
 <section class="band framed head">
@@ -23,7 +24,7 @@ const { title, intro, filters = [], filtersLabel = 'Filter' } = Astro.props;
   </div>
   {
     filters.length > 0 && (
-      <nav class="filters" aria-label={filtersLabel}>
+      <nav id={filtersId} class="filters" aria-label={filtersLabel}>
         {filters.map((f) => (
           <a
             class:list={['btn', f.current ? 'btn-primary' : 'btn-secondary']}
