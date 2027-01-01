@@ -165,6 +165,12 @@ function mount(root: HTMLElement) {
     grip = { distance: 0, lift: 0 };
     releaseSpeed = 0;
   };
+  let opening = !preview;
+  const finishOpening = () => {
+    if (!opening) return;
+    opening = false;
+    document.dispatchEvent(new Event('reader-settled'));
+  };
   const fail = () => {
     fitting = loading = false;
     cancelDetail();
@@ -177,6 +183,7 @@ function mount(root: HTMLElement) {
       draw();
     }
     show('This page couldn’t load. Try opening the PDF.');
+    finishOpening();
   };
   const group = (n: number) => spread(n, doc?.numPages ?? 1, single);
   const fetchGroup = (n: number, warm = false) => {
@@ -254,6 +261,7 @@ function mount(root: HTMLElement) {
     const numbers = pages.map((p) => p.number);
     canvas.setAttribute('aria-label', `Pages ${numbers.join('–')} / ${count}`);
     draw();
+    finishOpening();
     // A replacement turn owns its own fetch. Keep the cut visible and labelled
     // without spending a PDF render on the spread that is already leaving.
     if (replacing) return;

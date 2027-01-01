@@ -143,6 +143,31 @@ function reader(query = '', preview = false) {
   };
 }
 
+it('reveals the issue once, after painting the first requested spread', async () => {
+  vi.useFakeTimers();
+  const { element, key } = reader('?page=8');
+  const reveal = vi.fn(() => element.pageLabel);
+  document.addEventListener('reader-settled', reveal);
+  await import('./index');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reveal).toHaveReturnedWith('Pages 8–9 / 12');
+  expect(paint).toHaveBeenCalledBefore(reveal);
+  key('ArrowRight');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(reveal).toHaveBeenCalledTimes(1);
+});
+
+it('uncovers the PDF fallback when the first spread fails', async () => {
+  vi.useFakeTimers();
+  const { element } = reader();
+  rasterize.mockRejectedValueOnce(new Error('unavailable'));
+  const reveal = vi.fn(() => element.hidden);
+  document.addEventListener('reader-settled', reveal);
+  await import('./index');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(reveal).toHaveReturnedWith(false);
+});
+
 it('lets Home supersede a pending End and immediately accepts the next turn', async () => {
   const { count, key, pages } = reader();
   let releaseEnd!: () => void;

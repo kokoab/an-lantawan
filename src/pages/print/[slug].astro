@@ -1,5 +1,6 @@
 ---
 import { env } from 'cloudflare:workers';
+import Opening from '../../components/Opening.astro';
 import Reader from '../../components/print/Reader.astro';
 import { MAX_INDEX_BYTES, pageBoxes, pageImageKey, pageIndexKey } from '../../core/page-images';
 import { parsePage } from '../../core/paging';
@@ -50,5 +51,6 @@ const opening = boxes ? spread(start, boxes.length, false) : [];
       <link rel="preload" as="image" fetchpriority="high" media={n === start ? undefined : '(min-width: 768px)'} href={mediaUrl(pageImageKey(issue.pdfKey, n))} />
     ))}
   </Fragment>
+  <Opening siteName={siteName} print />
   <main><Reader {...issue} boxes={boxes} siteName={siteName} /></main>
 </Base>

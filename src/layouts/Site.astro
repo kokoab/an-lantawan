@@ -1,5 +1,6 @@
 ---
 /** Every public page except Sumat: header, menu, footer and the page grid. */
+import Opening from '../components/Opening.astro';
 import SiteFooter from '../components/site/SiteFooter.astro';
 import SiteHeader from '../components/site/SiteHeader.astro';
 import { withoutClosedSumat } from '../core/menus';
@@ -48,6 +49,7 @@ const pageTitle = title === siteName ? title : `${title} · ${siteName}`;
 ---
 
 <Base title={pageTitle} shareTitle={shareTitle} description={description ?? settings['site.description']} image={image}>
+  {Astro.url.pathname === '/' && <Opening siteName={siteName} />}
   <a class="skip-link" href="#main">Skip to content</a>
   <SiteHeader
     nav={nav}

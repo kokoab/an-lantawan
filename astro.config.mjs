@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import cloudflare from '@astrojs/cloudflare';
 import svelte from '@astrojs/svelte';
@@ -25,6 +25,11 @@ function copyPdfAssets() {
 // One id for this build, baked into the bundle. The edge cache keys pages by it, so HTML
 // from an older build (which names scripts that no longer exist) is never served after a deploy.
 const BUILD_ID = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
+
+// The pre-paint welcome runs inline. Authorize exactly the source Opening.astro embeds.
+const openingHash = createHash('sha256')
+  .update(readFileSync(new URL('./src/scripts/opening.js', import.meta.url)))
+  .digest('base64');
 
 export default defineConfig({
   site: 'https://anlantawan.com',
@@ -57,7 +62,10 @@ export default defineConfig({
         "frame-ancestors 'none'",
       ],
       styleDirective: { resources: ["'self'", 'https://fonts.googleapis.com'] },
-      scriptDirective: { resources: ["'self'", 'https://challenges.cloudflare.com'] },
+      scriptDirective: {
+        resources: ["'self'", 'https://challenges.cloudflare.com'],
+        hashes: [`sha256-${openingHash}`],
+      },
     },
   },
 });

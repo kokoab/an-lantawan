@@ -1,0 +1,215 @@
+---
+import openingScript from '../scripts/opening.js?raw';
+import Torch from './Torch.astro';
+
+interface Props {
+  siteName: string;
+  print?: boolean;
+}
+const { siteName, print = false } = Astro.props;
+const [first, ...rest] = siteName.trim().split(/\s+/);
+---
+
+<div class:list={['opening', { press: print }]} data-intro hidden aria-hidden="true">
+  <div class="signature">
+    <div class="lockup">
+      <Torch class="intro-mark" />
+      <span class="name"><span>{first}</span> {rest.length > 0 && <span>{rest.join(' ')}</span>}</span>
+    </div>
+    {print && <span class="thread"></span>}
+  </div>
+</div>
+
+<!-- Decide before first paint. With scripts disabled the content stays uncovered. -->
+<script is:inline set:html={openingScript}></script>
+
+<style is:global>
+  .opening[hidden] {
+    display: none;
+  }
+  .opening {
+    --ease: cubic-bezier(0.19, 0.79, 0.18, 1);
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: grid;
+    place-items: center;
+    background: white;
+    color: #0a0a0a;
+    pointer-events: none;
+    overflow: hidden;
+    font-family: var(--font);
+  }
+  .opening.press {
+    background: #141311;
+    color: white;
+  }
+  .opening .signature {
+    position: relative;
+    font-size: clamp(28px, 9.1vw, 64px);
+  }
+  .opening .lockup {
+    display: flex;
+    align-items: center;
+    gap: 0.235em;
+    animation: unfold-name 420ms cubic-bezier(0.68, 0, 0.18, 1) 265ms both;
+  }
+  .opening .intro-mark {
+    width: 1.04em;
+    height: auto;
+    overflow: visible;
+    flex: none;
+  }
+  .opening .intro-mark path {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: assemble 350ms var(--ease) both;
+  }
+  .opening .intro-mark > path {
+    --start: translate(-19%, 27%) rotate(-13deg);
+  }
+  .opening .intro-mark g path:nth-child(1) {
+    --start: translate(-32%, -55%) rotate(-17deg);
+    animation-delay: 85ms;
+  }
+  .opening .intro-mark g path:nth-child(2) {
+    --start: translate(53%, -24%) rotate(33deg);
+    animation-delay: 125ms;
+  }
+  .opening .intro-mark g path:nth-child(3) {
+    --start: translate(45%, 28%) rotate(13deg);
+    animation-delay: 45ms;
+  }
+  .opening .name {
+    white-space: nowrap;
+    overflow: hidden;
+    line-height: 1.2;
+    letter-spacing: -0.048em;
+    font-weight: 650;
+    padding: 0 0.05em 0.055em 0;
+  }
+  .opening .name span {
+    display: inline-block;
+    animation: ink-in 360ms var(--ease) 400ms both;
+  }
+  .opening .name span + span {
+    animation-delay: 455ms;
+  }
+  .opening:after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 5px;
+    background: #ffe400;
+    transform: scaleY(0);
+    transform-origin: bottom;
+  }
+  .opening.departing:after {
+    transform: scaleY(1);
+  }
+  .opening.departing {
+    animation: paper-up 320ms cubic-bezier(0.65, 0, 0.27, 1) both;
+  }
+  .opening.departing .signature {
+    animation: lift-ink 190ms ease-in both;
+  }
+  .opening.press .signature {
+    font-size: clamp(28px, 8.6vw, 50px);
+  }
+  .opening.press .intro-mark g {
+    stroke: #141311;
+  }
+  .opening.press .intro-mark > path {
+    fill: #fff;
+  }
+  .opening.press .thread {
+    height: 2px;
+    position: absolute;
+    top: calc(100% + 20px);
+    left: 2%;
+    right: 1%;
+    background: #44423d;
+    overflow: hidden;
+    animation: line-in 0.3s var(--ease) 0.45s both;
+  }
+  .opening.press .thread:before {
+    content: "";
+    display: block;
+    height: 100%;
+    width: 42%;
+    background: #ffe400;
+    animation: pass 1.05s ease-in-out 0.46s infinite both;
+  }
+  .opening.press.departing {
+    animation: clear-ink 180ms ease-out both;
+  }
+  .opening.press.departing:after {
+    display: none;
+  }
+  .opening.press.departing .signature {
+    animation: none;
+  }
+  html[data-opening="home"] :is(.arrive, .arrived) {
+    animation-play-state: paused;
+  }
+  @keyframes assemble {
+    from {
+      opacity: 0;
+      transform: var(--start);
+    }
+    58% {
+      opacity: 1;
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes unfold-name {
+    from {
+      transform: translateX(calc(50% - 0.52em));
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes ink-in {
+    from {
+      opacity: 0;
+      transform: translateY(112%);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes line-in {
+    from {
+      transform: scaleX(0);
+      opacity: 0;
+    }
+  }
+  @keyframes pass {
+    from {
+      transform: translateX(-110%);
+    }
+    to {
+      transform: translateX(250%);
+    }
+  }
+  @keyframes lift-ink {
+    to {
+      opacity: 0;
+      transform: translateY(-16px);
+    }
+  }
+  @keyframes paper-up {
+    to {
+      transform: translateY(-101%);
+    }
+  }
+  @keyframes clear-ink {
+    to {
+      opacity: 0;
+    }
+  }
+</style>
