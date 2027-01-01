@@ -104,9 +104,6 @@ export const SETTINGS = {
     ],
     default: [] as Record<string, string>[],
   } satisfies RowsDef,
-  'about.join_title': text('about', 'Join the staff: title', 'Join the staff'),
-  'about.join_text': long('about', 'Join the staff: text', ''),
-  'about.join_note': text('about', 'Join the staff: note', ''),
 
   'page.stories.intro': text(
     'pages',

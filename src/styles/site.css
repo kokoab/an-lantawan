@@ -504,21 +504,6 @@ dialog[open]::backdrop {
   }
 }
 
-/* Black band with the faint white graph paper: Opinion blocks, opinion headers, Join. */
-.on-ink {
-  background-color: var(--ink);
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.07) 1px, transparent 1px);
-  background-size: var(--module) var(--module);
-  background-position: var(--grid-x) 0;
-  color: var(--white);
-}
-/* The ink focus ring disappears on black bands, so keyboard users get a white one there. */
-.on-ink :focus-visible {
-  outline-color: var(--white);
-}
-
 /* An info box inside a story: a titled list of short facts. */
 .info-box {
   margin: 32px 0;
