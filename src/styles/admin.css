@@ -675,7 +675,8 @@ fieldset {
   width: min(1160px, calc(100vw - 32px));
 }
 .dialog::backdrop {
-  background: rgb(10 10 10 / 0.45);
+  /* Older browsers do not inherit custom properties on dialog backdrops. */
+  background: var(--overlay, rgb(10 10 10 / 0.45));
 }
 .dialog-head {
   display: flex;

@@ -2,8 +2,16 @@
 @import "@fontsource-variable/geist";
 
 :root {
-  --white: #ffffff;
-  --ink: #0a0a0a;
+  --fixed-white: #ffffff;
+  --fixed-ink: #0a0a0a;
+  --white: var(--fixed-white);
+  --ink: var(--fixed-ink);
+  --surface: var(--white);
+  --on-sunrise: var(--fixed-ink);
+  --grid-line: rgb(214 214 211 / 0.13);
+  --overlay: rgb(10 10 10 / 0.45);
+  --chart-highlight: #fff4b8;
+  --revision-highlight: #fff099;
   --grey-50: #fafafa;
   --grey-100: #f3f3f1;
   --grey-300: #d6d6d3;
@@ -75,11 +83,11 @@ html {
 
 body {
   margin: 0;
-  background-color: var(--white);
+  background-color: var(--surface);
   /* The 13% grey graph-paper grid behind every page. */
   background-image:
-    linear-gradient(to right, rgb(214 214 211 / 0.13) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(214 214 211 / 0.13) 1px, transparent 1px);
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
   background-size: var(--module) var(--module);
   background-position: var(--grid-x) 0;
   color: var(--ink);
@@ -203,8 +211,8 @@ select {
 }
 .btn-sunrise {
   background: var(--sunrise);
-  border-color: var(--ink);
-  color: var(--ink);
+  border-color: var(--on-sunrise);
+  color: var(--on-sunrise);
 }
 .btn-sunrise:is(:hover, :focus-visible) {
   background: var(--sunrise-hover);
