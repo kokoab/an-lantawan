@@ -449,6 +449,9 @@ button:enabled:active {
 @media screen {
   .arrive,
   .arrived {
+    /* Restoring against a moving story shifts the page by its entrance offset
+       in Chrome, even at the top where that scroll dismisses the opening. */
+    overflow-anchor: none;
     animation: arrive var(--t-reveal) var(--settle) calc(var(--order, 0) * var(--stagger)) backwards;
   }
   [data-reveal].waiting {
