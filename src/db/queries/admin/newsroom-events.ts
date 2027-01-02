@@ -61,13 +61,14 @@ export async function updateEvent(
 
 // Build the next version from the live document under the deletion's write lock.
 // Keep unknown fields, notes, links, archived tabs and legacy plans without tabs.
+// SQLite can drop the JSON type across a subquery, so mark each aggregate as JSON at insertion.
 const detachFromPlans = `WITH target(eid) AS (VALUES (?)),
   affected AS (
-    SELECT p.*, eid, json_set(p.document, '$.rows', (
+    SELECT p.*, eid, json_set(p.document, '$.rows', json((
       SELECT json_group_array(json(CASE WHEN r.value->>'$.eventId'=eid
         THEN json_remove(r.value, '$.eventId') ELSE r.value END))
       FROM json_each(p.document, '$.rows') r
-    )) AS cleaned
+    ))) AS cleaned
     FROM newsroom_plans p, target
     WHERE changes()=1 AND p.project_id=? AND (
       EXISTS (SELECT 1 FROM json_each(p.document,'$.rows') r WHERE r.value->>'$.eventId'=eid)
@@ -78,7 +79,7 @@ const detachFromPlans = `WITH target(eid) AS (VALUES (?)),
   INSERT INTO newsroom_versions (plan_id,project_id,title,month,document,version,updated_at,person_id)
   SELECT id,project_id,title,month,
     CASE WHEN json_type(cleaned,'$.tabs') IS NULL THEN cleaned ELSE
-      json_set(cleaned,'$.tabs',(
+      json_set(cleaned,'$.tabs',json((
         SELECT json_group_array(json(CASE
           WHEN e.key IS NULL THEN t.value
           WHEN e.key < t.value->>'$.standaloneIndex' THEN
@@ -87,7 +88,7 @@ const detachFromPlans = `WITH target(eid) AS (VALUES (?)),
           ELSE json_remove(t.value,'$.eventIds['||e.key||']') END))
         FROM json_each(cleaned,'$.tabs') t
         LEFT JOIN json_each(t.value,'$.eventIds') e ON e.value=eid
-      )) END,
+      ))) END,
     version+1,?,? FROM affected`;
 
 export async function deleteProjectEvent(

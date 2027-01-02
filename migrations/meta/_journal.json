@@ -204,6 +204,13 @@
       "when": 1798871376229,
       "tag": "0028_convert_single_event_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798875076437,
+      "tag": "0029_preserve_plan_arrays",
+      "breakpoints": true
     }
   ]
 }

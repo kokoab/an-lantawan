@@ -353,7 +353,8 @@ describe('upgrading from 0018', () => {
   });
 });
 
-describe('0028: replace event tags', () => {
+describe('0028–0029: replace event tags and preserve plan arrays', () => {
+  const repair = '0029_preserve_plan_arrays.sql';
   it('groups single tags per project without changing unrelated draft data or picking between labels', () => {
     const migration = '0028_convert_single_event_tags.sql';
     const db = databaseBefore(migration);
@@ -376,7 +377,7 @@ describe('0028: replace event tags', () => {
       INSERT INTO newsroom_plans(project_id,title,month,document,version,updated_at,person_id)
         VALUES (400,'February','2027-02','${JSON.stringify({ rows: [draft, multi, other] })}',1,'2027-02-01T00:00:00Z',400);
     `);
-    applyMigrations(db, [migration]);
+    applyMigrations(db, [migration, repair]);
     const tickets = rows(db, 'SELECT event_id FROM newsroom_tickets ORDER BY project_id');
     expect(tickets[0].event_id).toBeTypeOf('number');
     expect(tickets[0].event_id).not.toEqual(tickets[1].event_id);
@@ -385,6 +386,35 @@ describe('0028: replace event tags', () => {
     expect(JSON.parse(String(document))).toEqual({
       rows: [{ ...draft, eventId: tickets[0].event_id }, multi, other],
     });
+    db.close();
+  });
+
+  it('repairs double-encoded rows and tabs in plans and versions without rewriting valid documents', () => {
+    const db = databaseBefore(repair);
+    const plan = { rows: [{ rowId: 'one', title: 'Keep me' }], tabs: [], notes: 'Keep this' };
+    const encoded = JSON.stringify({
+      ...plan,
+      rows: JSON.stringify(plan.rows),
+      tabs: JSON.stringify(plan.tabs),
+    });
+    const valid = JSON.stringify(plan, null, 2);
+    db.exec(`
+      INSERT INTO editors(id,name,email) VALUES (400,'Editor','editor@example.test');
+      INSERT INTO newsroom_projects(id,name,prefix,year,logo,default_time,member_ids,reviewer_ids,columns)
+        VALUES (400,'Daily','DA','2026','torch','18:00','[]','[]','[]');
+      INSERT INTO newsroom_plans(id,project_id,title,month,document,version,updated_at,person_id)
+        VALUES (1,400,'February','2027-02','${encoded}',2,'2027-02-01T00:00:00Z',400);
+      INSERT INTO newsroom_versions(plan_id,project_id,title,month,document,version,updated_at,person_id)
+        VALUES (1,400,'February','2027-02','${valid}',1,'2027-02-01T00:00:00Z',400),
+               (1,400,'February','2027-02','${encoded}',2,'2027-02-01T00:00:00Z',400);
+    `);
+    applyMigrations(db, [repair]);
+    const versions = rows(db, 'SELECT document FROM newsroom_versions ORDER BY version');
+    expect(versions[0].document).toBe(valid);
+    expect(JSON.parse(String(versions[1].document))).toEqual(plan);
+    expect(JSON.parse(String(rows(db, 'SELECT document FROM newsroom_plans')[0].document))).toEqual(
+      plan,
+    );
     db.close();
   });
 });
