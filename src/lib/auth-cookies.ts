@@ -38,3 +38,18 @@ export function clearOAuthCookies(cookies: AstroCookies) {
     cookies.delete(name, base);
   }
 }
+
+const REQUEST_COOKIE = '__Host-al_register';
+
+/** Bind the explicit request link to this browser without changing ordinary sign-in. */
+export function registrationLink(cookies: AstroCookies) {
+  const nonce = crypto.randomUUID();
+  cookies.set(REQUEST_COOKIE, nonce, { ...base, maxAge: 600, sameSite: 'strict' });
+  return `/auth/google?request=${nonce}`;
+}
+
+export function consumeRegistrationLink(cookies: AstroCookies, nonce: string) {
+  if (!nonce || nonce !== cookies.get(REQUEST_COOKIE)?.value) return false;
+  cookies.delete(REQUEST_COOKIE, base);
+  return true;
+}

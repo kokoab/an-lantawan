@@ -100,7 +100,7 @@ beforeEach(async () => {
   vi.stubGlobal('HTMLDialogElement', class {});
   vi.stubGlobal('XMLHttpRequest', Upload);
   vi.stubGlobal('fetch', sent);
-  await import('./admin-print');
+  (await import('./admin-print')).initPrint();
 });
 
 async function pick() {

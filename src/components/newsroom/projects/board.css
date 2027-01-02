@@ -1,0 +1,146 @@
+.nr-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(252px, 1fr);
+  gap: 16px;
+  min-height: max(320px, calc(100dvh - 292px));
+  overflow-x: auto;
+  align-items: stretch;
+}
+.nr-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 9px 12px;
+  border-radius: var(--nr-radius);
+  background: var(--nr-column);
+  color: var(--nr-dark);
+  transition: background-color var(--t-hover) var(--settle);
+}
+.nr-lane > header {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding-left: 4px;
+  gap: 8px;
+  font-weight: 600;
+}
+.nr-lane > header > svg:first-child {
+  color: var(--nr-stage);
+}
+.nr-lane > header > strong {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.nr-lane > header > span {
+  font-size: 13px;
+  padding: 2px 6px;
+  text-align: center;
+  min-width: 28px;
+  min-height: 24px;
+  border-radius: 5px;
+  background: var(--nr-stage-bg);
+  color: var(--nr-stage);
+}
+.nr-lane[data-stage="todo"] > header > span {
+  background: var(--nr-todo-count);
+}
+.nr-lane > header > :last-child {
+  margin-left: auto;
+}
+.nr-board-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  align-items: stretch;
+  color: var(--nr-dark);
+  background: var(--nr-surface);
+  width: 100%;
+  border: 1px solid var(--nr-ticket-border);
+  border-radius: 8px;
+  box-shadow: 0 1px 3px #141c2e14;
+  overflow: hidden;
+}
+@media (max-width: 767px) {
+  .nr-board {
+    display: block;
+    min-height: 0;
+    overflow: visible;
+  }
+  .nr-lane {
+    gap: 8px;
+    background: transparent;
+    padding: 0;
+  }
+  .nr-lane > header {
+    display: none;
+  }
+  .nr-lane:not(.current) {
+    display: none;
+  }
+}
+
+.nr-lane,
+.nr-board-card {
+  position: relative;
+}
+.nr-board-card[data-movable="true"] {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nr-board.dragging,
+.nr-board.dragging * {
+  cursor: grabbing;
+  overflow-anchor: none;
+}
+.nr-board-card.is-dragging {
+  position: fixed;
+  z-index: 100;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  border-color: var(--nr-drag-border);
+  background: var(--nr-drag-bg);
+  outline: none;
+  box-shadow:
+    0 8px 20px #141c2e29,
+    0 2px 6px #141c2e16;
+}
+.nr-drop-gap {
+  flex: none;
+  border-radius: 8px;
+  background: var(--nr-selection);
+  border: 1px dashed var(--nr-drop-border);
+}
+.nr-lane:has(> .nr-drop-gap) > .empty {
+  display: none;
+}
+.nr-lane.blocked,
+.nr-lane.blocked * {
+  cursor: not-allowed;
+}
+.nr-blocked {
+  position: absolute;
+  inset: 52px 6px 6px;
+  padding: 20px;
+  border-radius: 8px;
+  background: var(--nr-blocked-bg);
+  text-align: center;
+  color: var(--nr-muted);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.nr-blocked > div {
+  position: sticky;
+  top: min(30dvh, 200px);
+  max-width: 240px;
+  margin: auto;
+}
+.nr-blocked > div > strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--nr-dark);
+}

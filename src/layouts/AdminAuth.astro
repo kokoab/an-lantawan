@@ -1,12 +1,14 @@
 ---
-/** The centred card of the sign-in screens: Sign in, No access and Who’s editing. */
 import AdminBrand from '../components/admin/AdminBrand.astro';
+import Icon from '../components/newsroom/Icon.svelte';
+import ThemeHead from '../components/ThemeHead.astro';
 import '../styles/site.css';
+import '../styles/newsroom.css';
 import '../styles/admin.css';
 
 interface Props {
   title: string;
-  /** 640px for Who’s editing; 460px otherwise. */
+  /** The signed-in identity picker has a wider, standalone form. */
   wide?: boolean;
 }
 const { title, wide = false } = Astro.props;
@@ -19,21 +21,29 @@ const { title, wide = false } = Astro.props;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>{title} · An Lantawan admin</title>
+    <ThemeHead newsroom />
+    <title>{title} · An Lantawan</title>
   </head>
-  <body class="admin auth">
-    <main class:list={['auth-card', { wide }]}>
+  <body class="admin newsroom auth">
+    <main class:list={['auth-card', { access: !wide }]}>
       <AdminBrand />
       <slot />
+      {!wide && (
+        <nav aria-label="Other options">
+          <slot name="alternate" />
+          <a class="visit" href={Astro.site?.href ?? "/"}>Visit site <Icon name="arrow-up-right" size={15} /></a>
+        </nav>
+      )}
     </main>
   </body>
 </html>
 
 <style>
-  .auth {
+  body.newsroom.auth {
     display: grid;
+    overflow: auto;
     place-items: center;
-    min-height: 100svh;
+    min-height: 100dvh;
     padding: 16px;
   }
   .auth-card {
@@ -41,15 +51,13 @@ const { title, wide = false } = Astro.props;
     flex-direction: column;
     gap: 16px;
     width: 100%;
-    max-width: 460px;
+    max-width: 640px;
     padding: 32px 24px;
     border: 1px solid var(--grey-300);
+    border-radius: var(--nr-radius);
     background: var(--white);
   }
-  .auth-card.wide {
-    max-width: 640px;
-  }
-  .auth-card :global(.admin-brand) {
+  .auth-card:not(.access) :global(.admin-brand) {
     margin-bottom: 20px;
   }
   .auth-card :global(h1) {
@@ -68,6 +76,8 @@ const { title, wide = false } = Astro.props;
   .auth-card :global(.btn) {
     width: 100%;
     margin-top: 8px;
+    white-space: normal;
+    text-align: center;
   }
   .auth-card :global(.text-link) {
     align-self: flex-start;
@@ -83,6 +93,76 @@ const { title, wide = false } = Astro.props;
   @media (min-width: 768px) {
     .auth-card {
       padding: 40px 40px 36px;
+    }
+  }
+
+  .access {
+    max-width: 460px;
+    gap: 0;
+    text-align: center;
+    padding: 36px 24px 20px;
+  }
+  .access :global(.admin-brand) {
+    align-self: center;
+    margin-bottom: 28px;
+  }
+  .access :global(p) {
+    margin-top: 10px;
+    text-wrap: balance;
+  }
+  .access :global(.btn) {
+    margin-top: 24px;
+    min-height: 48px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .access :global(p:is(.notice, .error)) {
+    margin-top: 16px;
+    padding: 10px 12px;
+    background: var(--nr-pale);
+    border-radius: 6px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .access :global(p.error) {
+    color: var(--nr-error-text);
+    background: var(--nr-error-bg);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: 12px;
+    margin-top: 12px;
+  }
+  nav :global(a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    gap: 4px;
+    padding-inline: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--nr-muted);
+    border-radius: 6px;
+    transition: color var(--t-hover), background-color var(--t-hover);
+  }
+  nav :global(a:not(.visit)) {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  nav :global(a:is(:hover, :focus-visible)) {
+    color: var(--ink);
+    background: var(--nr-pale);
+  }
+  nav :global(a:active) {
+    background: var(--nr-column);
+  }
+  @media (min-width: 480px) {
+    .access {
+      padding: 40px 40px 24px;
     }
   }
 </style>

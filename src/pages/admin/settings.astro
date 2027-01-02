@@ -77,7 +77,7 @@ const BLANK_ROWS = 2;
 
   {Object.keys(errors).length > 0 && <p class="admin-error-summary" role="alert">Some fields need fixing. Nothing was saved.</p>}
 
-  <form class="panel form" method="post">
+  <form class="panel form" method="post" data-unsaved>
     <p class="panel-note">{group.note}</p>
     {
       keys.map((k) => {

@@ -6,3 +6,7 @@ TURNSTILE_SECRET=1x0000000000000000000000000000000AA
 # http://localhost:4321/auth/callback as a redirect URI.
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+# Optional Super admin connection setup. Generate a private key per environment
+# with openssl rand -hex 32. Keep the same key while grants are stored.
+# Also authorize http://localhost:4321/admin/connections for Google Drive.
+NEWSROOM_CONNECTION_KEY=

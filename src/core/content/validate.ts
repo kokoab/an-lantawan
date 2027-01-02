@@ -48,6 +48,10 @@ export function parseEmbedUrl(raw: string): { provider: 'youtube' | 'drive'; url
 
 const SAFE_HREF = /^(https?:\/\/[^\s]+|mailto:[^\s@]+@[^\s@]+|\/(?!\/)[^\s]*)$/i;
 
+export function validStoryLink(href: string) {
+  return href.length <= 2000 && SAFE_HREF.test(href);
+}
+
 function marks(raw: unknown): Mark[] {
   const out: Mark[] = [];
   const seen = new Set<string>();
@@ -57,7 +61,7 @@ function marks(raw: unknown): Mark[] {
       out.push({ type: m.type });
     else if (m.type === 'link') {
       const href = isObj(m.attrs) ? str(m.attrs.href, 2000).trim() : '';
-      if (SAFE_HREF.test(href)) out.push({ type: 'link', attrs: { href } });
+      if (validStoryLink(href)) out.push({ type: 'link', attrs: { href } });
       else continue;
     } else continue;
     seen.add(m.type);

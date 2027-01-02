@@ -31,6 +31,22 @@ describe('checkIdToken', () => {
     expect(checkIdToken({ ...valid, ...change }, 'client-1', now)).toEqual({ ok: false, reason });
   });
 
+  it('uses only Google profile images from verified responses', () => {
+    const picture = 'https://lh3.googleusercontent.com/a/fixture';
+    expect(checkIdToken({ ...valid, picture }, 'client-1', now)).toMatchObject({
+      ok: true,
+      avatarUrl: picture,
+    });
+    for (const bad of [
+      'http://lh3.googleusercontent.com/a',
+      'https://lh3.googleusercontent.com.invalid/a',
+      'javascript:alert(1)',
+    ]) {
+      expect(checkIdToken({ ...valid, picture: bad }, 'client-1', now)).not.toHaveProperty(
+        'avatarUrl',
+      );
+    }
+  });
   it('rejects nothing at all', () => {
     expect(checkIdToken(null, 'client-1', now).ok).toBe(false);
   });

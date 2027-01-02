@@ -48,7 +48,15 @@ const { GET } = await import('../pages/media/[...key]');
 const { POST } = await import('../pages/api/admin/pdf');
 const { saveReader } = await import('./reader-save');
 const { removeIssue } = await import('./issue-save');
-const editor = { id: 400, name: 'Editor', email: 'editor@example.test', person: null };
+const editor = {
+  id: 400,
+  name: 'Editor',
+  email: 'editor@example.test',
+  person: null,
+  roleId: 2,
+  permissions: [] as import('../core/newsroom').Permission[],
+  avatarUrl: null,
+};
 const pdf = '%PDF-1.6\nbody\n%%EOF';
 const key = 'uploads/file.pdf';
 let context: ReturnType<typeof testDb>;

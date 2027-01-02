@@ -8,8 +8,8 @@ import { reply } from '../../../../../lib/api';
 export const POST: APIRoute = async (context) => {
   const editor = editorOf(context);
   const id = idParam(context.params.id);
-  if (!id || !editor.person) return reply({ ok: true, others: [] });
-  const others = await touchPresence(db, id, editor.person.id);
+  if (!id) return reply({ ok: true, others: [] });
+  const others = await touchPresence(db, id, editor.id);
   return reply({ ok: true, others });
 };
 
@@ -17,6 +17,6 @@ export const POST: APIRoute = async (context) => {
 export const DELETE: APIRoute = async (context) => {
   const editor = editorOf(context);
   const id = idParam(context.params.id);
-  if (id && editor.person) await leavePresence(db, id, editor.person.id);
+  if (id) await leavePresence(db, id, editor.id);
   return reply({ ok: true });
 };

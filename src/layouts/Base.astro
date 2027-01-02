@@ -1,5 +1,6 @@
 ---
 import geistLatin from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url';
+import ThemeHead from '../components/ThemeHead.astro';
 
 /** Document shell shared by every public page: language, SEO and social tags. */
 interface Props {
@@ -13,7 +14,7 @@ interface Props {
   image?: string;
   themeColor?: string;
 }
-const { title, shareTitle, sharePage, description, image, themeColor = '#FFFFFF' } = Astro.props;
+const { title, shareTitle, sharePage, description, image, themeColor } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const shareUrl = new URL(canonical);
 if (sharePage) shareUrl.searchParams.set('page', String(sharePage));
@@ -33,7 +34,7 @@ if (sharePage) shareUrl.searchParams.set('page', String(sharePage));
     <meta property="og:description" content={description} />
     <meta property="og:url" content={shareUrl} />
     {image && <meta property="og:image" content={new URL(image, Astro.site)} />}
-    <meta name="theme-color" content={themeColor} />
+    <ThemeHead {themeColor} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href={geistLatin} as="font" type="font/woff2" crossorigin />
     <slot name="head" />

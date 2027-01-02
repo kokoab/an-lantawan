@@ -15,7 +15,7 @@ Astro.response.headers.set('X-Robots-Tag', 'noindex');
 ---
 
 <Site title={`Preview: ${story.title}`} current={story.section.parentSlug}>
-  <p class="band preview-bar">
+  <p class="band on-sunrise preview-bar">
     Story preview. Readers {live ? 'see the live version' : 'can’t see this yet'}.
     <a href={`/admin/stories/${story.id}`}>Back to editing</a>
   </p>

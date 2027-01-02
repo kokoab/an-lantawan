@@ -13,6 +13,16 @@ const host = new URL(Astro.site ?? Astro.url).host;
 ---
 
 <Admin title={props.story.title || 'Edit story'} section="stories" bare>
-  <StoryEditor client:only="svelte" {...props} host={host} me={editor.person?.name ?? null} />
+  {props.story.status !== 'draft' && !editor.permissions.includes('publish') ? (
+    <section class="panel">
+      <a class="admin-back" href="/admin/stories">All stories</a>
+      <h1>{props.story.title}</h1>
+      <p>You can read this story. Ask a publisher to change it or move it back to drafts.</p>
+      <div class="form-actions">
+        <a class="btn btn-secondary" href={`/admin/stories/${props.story.id}/preview`}>Preview</a>
+        <a class="btn btn-secondary" href={`/admin/stories/${props.story.id}/versions`}>Earlier versions</a>
+      </div>
+    </section>
+  ) : <StoryEditor client:only="svelte" {...props} host={host} me={editor.person?.name ?? editor.name} canPublish={editor.permissions.includes('publish')} canPin={editor.permissions.includes('website')} canUseMedia={editor.permissions.includes('media')} />}
   <noscript><p class="admin-error-summary">The story editor needs JavaScript. Turn it on, then reload.</p></noscript>
 </Admin>

@@ -1,0 +1,13 @@
+---
+import themeScript from '../scripts/theme.js?raw';
+
+/** The issue reader keeps its own dark chrome in both modes. */
+interface Props {
+  themeColor?: string;
+  newsroom?: boolean;
+}
+const { themeColor, newsroom } = Astro.props;
+---
+
+<meta name="theme-color" data-scope={newsroom ? 'workspace' : 'website'} content={themeColor ?? '#ffffff'} data-dark={themeColor ?? (newsroom ? '#15171a' : '#121212')} />
+<script is:inline set:html={themeScript}></script>

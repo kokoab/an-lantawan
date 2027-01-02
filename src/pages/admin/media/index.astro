@@ -13,6 +13,7 @@ import { storeUpload } from '../../../lib/uploads';
 import { mediaUrl } from '../../../lib/urls';
 
 const editor = editorOf(Astro);
+const canUploadPdf = editor.permissions.includes('print');
 let uploadError: string | null = null;
 
 if (Astro.request.method === 'POST') {
@@ -23,6 +24,8 @@ if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const file = form?.get('file');
   if (!(file instanceof File) || file.size === 0) uploadError = 'Choose a file to upload.';
+  else if (!canUploadPdf && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)))
+    return new Response('Print permission is required to upload PDFs.', { status: 403 });
   else {
     const alt = optionalText(300).safeParse(String(form?.get('alt') ?? ''));
     const stored = await storeUpload(db, file, editor.id, { alt: alt.success ? alt.data : null });
@@ -54,15 +57,15 @@ const href = (p: number) => {
 };
 ---
 
-<Admin title="Photos and files" section="stories">
-  <form class="panel form upload" method="post" enctype="multipart/form-data">
+<Admin title="Media library" subtitle="Photos and PDFs for the public website. Working files stay in Drive." section="stories">
+  <form class="panel form upload" method="post" data-unsaved enctype="multipart/form-data">
     <h2>Upload</h2>
     {uploadError && <p class="field-error" role="alert">{uploadError}</p>}
     <div class="row two">
       <div class="field">
-        <label for="upload-file">Photo or PDF</label>
-        <input id="upload-file" type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" required />
-        <p class="hint">Photos up to 10 MB (JPG, PNG, WebP or GIF). PDFs up to 80 MB.</p>
+        <label for="upload-file">{canUploadPdf?'Photo or PDF':'Photo'}</label>
+        <input id="upload-file" type="file" name="file" accept={`image/jpeg,image/png,image/webp,image/gif${canUploadPdf?',application/pdf':''}`} required />
+        <p class="hint">Photos up to 10 MB (JPG, PNG, WebP or GIF).{canUploadPdf && ' PDFs up to 80 MB.'}</p>
         <p class="hint" role="status" data-upload-message hidden></p>
       </div>
       <Field
@@ -127,9 +130,7 @@ const href = (p: number) => {
   <Pager newer={page > 1 ? href(page - 1) : null} older={page < pages ? href(page + 1) : null} label={`Page ${page} of ${pages}`} />
 </Admin>
 
-<script>
-  import '../../../scripts/admin-media-pdf';
-</script>
+
 
 <style>
   .grid {
@@ -147,6 +148,7 @@ const href = (p: number) => {
     height: 100%;
     padding: 8px;
     border: 1px solid var(--grey-300);
+    border-radius:var(--nr-radius);
     background: var(--white);
   }
   .grid a:is(:hover, :focus-visible) {

@@ -1,4 +1,5 @@
 import { type AnySQLiteColumn, index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import type { NotificationPreferences } from '../../core/newsroom';
 import { archivedAt, createdAt, id, oneOf, timestamp } from './columns';
 import { people, sections } from './publishing';
 
@@ -11,6 +12,11 @@ export const editors = sqliteTable('editors', {
   id: id(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  roleId: integer('role_id').notNull().default(4),
+  position: text('position').notNull().default(''),
+  department: text('department').notNull().default(''),
+  avatarUrl: text('avatar_url'),
+  preferences: text('preferences', { mode: 'json' }).$type<NotificationPreferences>(),
   createdAt: createdAt(),
   archivedAt: archivedAt(),
 });

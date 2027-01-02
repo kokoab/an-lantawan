@@ -23,7 +23,7 @@ const points = linePoints(rows, W, H, 16);
             <span class="row-label">{r.label}</span>
             <span class="row-value">{chartNumber(r.value)}</span>
             <svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">
-              <rect x="0" y="0" width={shares[i]} height="10" fill={r.highlight ? '#FFD400' : '#0A0A0A'} stroke={r.highlight ? '#0A0A0A' : 'none'} vector-effect="non-scaling-stroke" />
+              <rect x="0" y="0" width={shares[i]} height="10" fill={r.highlight ? 'var(--sunrise-hover)' : 'currentColor'} stroke={r.highlight ? 'currentColor' : 'none'} vector-effect="non-scaling-stroke" />
             </svg>
           </li>
         ))}
@@ -34,9 +34,9 @@ const points = linePoints(rows, W, H, 16);
     kind === 'line' && (
       <>
         <svg class="line" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={title || 'Line chart'}>
-          <polyline points={points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#0A0A0A" stroke-width="2" vector-effect="non-scaling-stroke" />
+          <polyline points={points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" />
           {points.map((p, i) => (
-            <rect x={p.x - 5} y={p.y - 5} width="10" height="10" fill={rows[i].highlight ? '#FFD400' : '#0A0A0A'} stroke="#0A0A0A" />
+            <rect x={p.x - 5} y={p.y - 5} width="10" height="10" fill={rows[i].highlight ? 'var(--sunrise-hover)' : 'currentColor'} stroke="currentColor" />
           ))}
         </svg>
         <ol class="line-labels">

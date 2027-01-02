@@ -63,7 +63,8 @@ if (Astro.request.method === 'POST') {
 const list = await listEditors(db);
 ---
 
-<Admin title="Editors" section="settings">
+<Admin title="Editor accounts" section="settings">
+  <a slot="actions" class="btn btn-secondary" href="/admin?view=people">People and roles</a>
   {problem && <p class="admin-error-summary" role="alert">{problem}</p>}
   <div class="columns main-side">
     <div class="table-wrap">
@@ -92,7 +93,7 @@ const list = await listEditors(db);
     <form class="panel form" method="post">
       <h2>Give someone access</h2>
       <p class="panel-note">
-        They sign in with Google using this exact email. While the Google sign-in app is in testing, also add the email as a test user in Google Cloud.
+        New accounts start as Staffers. They sign in with this Google email. Change their role in People and roles.
       </p>
       <input type="hidden" name="intent" value="add" />
       <Field name="name" label="Name" value={values.name as string} error={errors.name} maxlength={80} />

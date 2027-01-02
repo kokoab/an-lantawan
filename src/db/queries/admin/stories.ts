@@ -20,6 +20,7 @@ import { CREDIT_ROLES, isLive } from '../../../core/stories';
 import { type Query, runBatch } from '../../batch';
 import type { Db } from '../../client';
 import {
+  editors,
   events,
   media,
   people,
@@ -118,6 +119,7 @@ export async function getStoryForEdit(db: Db, id: number) {
         personId: storyAuthors.personId,
         role: storyAuthors.role,
         name: people.name,
+        slug: people.slug,
         sort: storyAuthors.sort,
       })
       .from(storyAuthors)
@@ -620,9 +622,9 @@ export async function touchPresence(db: Db, storyId: number, personId: number) {
       set: { seenAt: sql`(unixepoch())` },
     });
   return db
-    .select({ id: people.id, name: people.name })
+    .select({ id: editors.id, name: editors.name })
     .from(storyPresence)
-    .innerJoin(people, eq(people.id, storyPresence.personId))
+    .innerJoin(editors, eq(editors.id, storyPresence.personId))
     .where(
       and(
         eq(storyPresence.storyId, storyId),

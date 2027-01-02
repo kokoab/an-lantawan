@@ -1,135 +1,63 @@
-/* Admin styles, from the Admin frames in Figma (G · Site). Same tokens as the public site. */
-
+/* Server-rendered tools share the newsroom's navigation, typography and surfaces. */
 body.admin {
-  background: var(--grey-50);
-  background-image: none;
-  font-size: 15px;
-  line-height: 20px;
-  letter-spacing: -0.01em;
+  --grey-300: var(--nr-line);
+  --grey-600: var(--nr-muted);
+  --grey-100: var(--nr-pale);
 }
-
-/* Shell */
-.admin-shell {
-  min-height: 100vh;
-}
-.admin-bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 59px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--grey-300);
-  background: var(--white);
-}
-.admin-bar .admin-brand .label {
-  display: none;
-}
-.admin-bar-menu {
-  padding: 8px 0;
-  border: 0;
-  background: none;
-  font-size: 16px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.admin-side {
-  display: none;
-  flex-direction: column;
-  background: var(--white);
-}
-.admin-side.open {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  display: flex;
-  overflow-y: auto;
-}
-.admin-side-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 59px;
-  padding: 0 16px;
-}
-.admin-side-head .admin-brand .label {
-  display: none;
-}
-.admin-side-close {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.admin-side-close svg {
-  width: 22px;
-  height: 22px;
-}
-.admin-side nav ul {
-  margin: 0;
-  padding: 0 16px;
-  list-style: none;
-}
-.admin-side nav a {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 0;
-  border-top: 1px solid var(--grey-300);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 26px;
-  letter-spacing: -0.03em;
-}
-.admin-account {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: auto;
-  padding: 16px;
-  background: var(--grey-50);
-}
-.admin-account p {
-  margin: 0;
-}
-.admin-account .muted {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 16px;
-}
-.admin-account .who {
-  font-size: 15px;
-  font-weight: 600;
-}
-.admin-account-links {
-  display: flex;
-  gap: 20px;
-}
-.admin-account-links a {
+.admin .btn {
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 6px;
   font-size: 14px;
   font-weight: 500;
-  line-height: 20px;
-  text-decoration: underline;
-  text-underline-offset: var(--underline-offset);
+  letter-spacing: normal;
 }
-.admin-account form {
-  margin-top: 12px;
+.admin .btn-primary,
+.admin .btn-sunrise {
+  color: var(--on-sunrise);
+  background: var(--sunrise);
+  border-color: var(--nr-primary-border);
 }
-.admin-account .btn {
-  width: 100%;
+.admin .btn-primary:is(:hover, :focus-visible),
+.admin .btn-sunrise:is(:hover, :focus-visible) {
+  color: var(--on-sunrise);
+  background: var(--sunrise-hover);
+}
+.admin .btn-secondary {
+  border-color: var(--nr-border);
+  box-shadow: 0 1px 2px rgb(20 28 46 / 4%);
+}
+.admin .btn-secondary:is(:hover, :focus-visible) {
+  background: var(--nr-column);
+  color: var(--ink);
+}
+.admin :is(.panel, .table-wrap, .empty-state, .admin-notice, .admin-error-summary, .dialog) {
+  border-radius: var(--nr-radius);
+}
+.admin :where(.tag, .badge, .segments, .segments a, .switch input) {
+  border-radius: 5px;
 }
 
+.admin-main > * {
+  flex-shrink: 0;
+}
+.admin .admin-main > astro-island {
+  display: contents;
+}
+@media (max-width: 767px) {
+  .admin .btn {
+    min-height: 44px;
+  }
+  .admin .admin-main :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}
 .admin-main {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  padding: 24px 16px 64px;
+  scroll-padding: 16px;
 }
 .admin-head {
   display: flex;
@@ -149,7 +77,7 @@ body.admin {
   font-size: 32px;
   font-weight: 700;
   line-height: 36px;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 .admin-title p {
   margin: 0;
@@ -172,8 +100,8 @@ body.admin {
 .admin-notice {
   margin: 0;
   padding: 12px 16px;
-  border: 1px solid var(--ink);
-  background: var(--sunrise);
+  border: 1px solid var(--nr-primary-border);
+  background: var(--nr-selection);
   font-weight: 600;
 }
 .admin-error-summary {
@@ -186,7 +114,7 @@ body.admin {
 }
 
 /* Buttons: the site's buttons, with an icon before the label. */
-.admin .btn svg {
+:where(.admin) .btn svg {
   flex: none;
   width: 16px;
   height: 16px;
@@ -208,9 +136,9 @@ body.admin {
   border-color: var(--red);
 }
 .btn-danger-solid {
-  background: var(--red);
-  border-color: var(--red);
-  color: var(--white);
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--fixed-white);
 }
 .admin .btn.btn-small {
   padding: 8px 12px;
@@ -259,10 +187,6 @@ body.admin {
   line-height: 16px;
   white-space: nowrap;
 }
-.admin-side .tag {
-  padding: 2px 8px;
-  font-size: 12px;
-}
 .tag.grey,
 .badge.grey {
   background: var(--grey-100);
@@ -275,9 +199,9 @@ body.admin {
 }
 .tag.sun,
 .badge.sun {
-  border-color: var(--ink);
+  border-color: var(--on-sunrise);
   background: var(--sunrise);
-  color: var(--ink);
+  color: var(--on-sunrise);
 }
 .tag.red,
 .badge.red {
@@ -287,6 +211,7 @@ body.admin {
 
 /* Panels */
 .panel {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -350,7 +275,7 @@ body.admin {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 .field > label,
@@ -390,19 +315,34 @@ fieldset > legend {
 .admin select,
 .admin textarea {
   width: 100%;
-  min-height: 44px;
-  padding: 11px 12px;
-  border: 1px solid var(--grey-300);
-  border-radius: 0;
-  background: var(--white);
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--nr-field-border);
+  border-radius: 6px;
+  background: var(--nr-surface);
+  color: var(--nr-dark);
   font-size: 15px;
   line-height: 20px;
 }
+@media (max-width: 767px) {
+  .admin
+    :is(
+      input[type="text"],
+      input[type="search"],
+      input[type="email"],
+      input[type="url"],
+      input[type="number"],
+      input[type="date"],
+      input[type="time"],
+      input[type="datetime-local"],
+      select
+    ) {
+    min-height: 44px;
+  }
+}
 .admin select {
   padding-right: 36px;
-  background: var(--white)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%230A0A0A' stroke-width='1.5'/%3E%3C/svg%3E")
-    no-repeat right 12px center;
+  background: var(--white) var(--select-arrow) no-repeat right 12px center;
   appearance: none;
   cursor: pointer;
 }
@@ -412,6 +352,12 @@ fieldset > legend {
   padding: 4px;
   border: 1px solid var(--grey-300);
   background: var(--white);
+}
+.admin :is(.drop, .drop-cover, input[type="file"]) {
+  border-radius: 6px;
+}
+.admin-select {
+  min-width: 0;
 }
 .admin input[type="file"] {
   max-width: 100%;
@@ -432,9 +378,8 @@ fieldset > legend {
 .admin input:focus,
 .admin select:focus,
 .admin textarea:focus {
-  border-color: var(--ink);
-  outline: 2px solid var(--ink);
-  outline-offset: -1px;
+  border-color: var(--nr-field-focus);
+  outline: none;
 }
 .admin [aria-invalid="true"] {
   border-color: var(--red);
@@ -473,6 +418,7 @@ fieldset > legend {
   cursor: pointer;
 }
 .switch input::after {
+  border-radius: 5px;
   content: "";
   position: absolute;
   top: 2px;
@@ -487,7 +433,7 @@ fieldset > legend {
 }
 .switch input:checked::after {
   left: 22px;
-  background: var(--ink);
+  background: var(--on-sunrise);
 }
 .switch input:focus-visible {
   outline: 2px solid var(--ink);
@@ -539,6 +485,7 @@ fieldset {
 
 /* Tables: column labels in grey, a rule above each row, no outer box. */
 .table-wrap {
+  min-width: 0;
   overflow-x: auto;
   padding: 4px 20px;
   border: 1px solid var(--grey-300);
@@ -690,7 +637,7 @@ fieldset {
   font-size: 26px;
   font-weight: 700;
   line-height: 32px;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
 }
 .dialog-head p {
   margin: 6px 0 0;
@@ -737,79 +684,67 @@ fieldset {
   .panel {
     padding: 24px;
   }
-  .admin-main {
-    gap: 24px;
-    padding: 32px 24px 64px;
-  }
 }
-
 @media (min-width: 1024px) {
-  .admin-shell {
-    display: grid;
-    grid-template-columns: 248px minmax(0, 1fr);
-  }
-  .admin-bar,
-  .admin-side-close,
   .phone-only {
     display: none;
   }
-  .admin-side,
-  .admin-side.open {
-    position: sticky;
-    top: 0;
-    z-index: auto;
-    display: flex;
-    height: 100vh;
-    padding: 24px 16px;
-    border-right: 1px solid var(--grey-300);
-    overflow-y: auto;
-  }
-  .admin-side-head {
-    height: auto;
-    padding: 0 12px 28px;
-  }
-  .admin-side-head .admin-brand .label {
-    display: inline;
-  }
-  .admin-side nav ul {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 0;
-  }
-  .admin-side nav a {
-    padding: 10px 12px;
-    border-top: 0;
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 20px;
-    letter-spacing: -0.01em;
-    transition: background-color var(--t-hover) var(--settle);
-  }
-  .admin-side nav a:is(:hover, :focus-visible) {
-    background: var(--grey-100);
-  }
-  .admin-side nav a[aria-current="page"] {
-    background: var(--ink);
-    color: var(--white);
-    font-weight: 600;
-  }
-  .admin-account {
-    padding: 16px 12px 0;
-    border-top: 1px solid var(--grey-300);
-    background: none;
-  }
-  .admin-main {
-    padding: 32px 40px 48px;
-  }
-  .admin-title h1 {
-    font-size: 36px;
-    line-height: 40px;
-  }
   .columns.main-side {
-    grid-template-columns: minmax(0, 1fr) 420px;
+    grid-template-columns: minmax(0, 1fr) min(40%, 420px);
   }
   .columns.main-narrow {
     grid-template-columns: minmax(0, 1fr) 340px;
   }
+}
+
+.admin-views {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  overflow-x: auto;
+  box-shadow: inset 0 -1px var(--grey-300);
+}
+.admin .admin-views a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  padding-inline: 4px;
+  color: var(--nr-muted);
+}
+.admin .admin-views a {
+  transition:
+    scale 135ms var(--settle),
+    color var(--t-hover) var(--settle);
+}
+.admin .admin-views a:is(:hover, [aria-current], [data-pending]) {
+  color: var(--ink);
+  text-decoration: none;
+}
+.admin-views,
+.admin-main > .admin-head {
+  flex-shrink: 0;
+}
+@media (max-width: 767px) {
+  .admin-head:has(+ [aria-label="Website"]) {
+    display: contents;
+  }
+  .admin-head:has(+ [aria-label="Website"]) .admin-title {
+    order: -2;
+  }
+  .admin-views[aria-label="Website"] {
+    order: -1;
+  }
+}
+.admin-views a:focus-visible {
+  outline-offset: -2px;
+}
+.admin-views [aria-current] {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+.admin-views .public {
+  margin-left: auto;
+  font-size: 14px;
 }

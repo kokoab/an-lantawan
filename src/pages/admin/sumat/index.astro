@@ -44,6 +44,7 @@ import { triageMessages } from '../../../lib/sumat-triage';
 import { storyUrl } from '../../../lib/urls';
 
 const editor = editorOf(Astro);
+const canPublish = editor.permissions.includes('publish') && editor.permissions.includes('stories');
 const now = new Date();
 const TABS: Array<{ value: MessageStatus; label: string }> = [
   { value: 'new', label: 'New' },
@@ -115,6 +116,7 @@ if (Astro.request.method === 'POST') {
       );
     problem = result.problem;
   } else if (intent === 'publish' && openId) {
+    if (!canPublish) return new Response('Publishing permission is required.', { status: 403 });
     const message = await getMessage(db, openId);
     if (message && !message.letter) {
       const choices = signatureChoices(message.sentAs, message.name, message.courseYear);
@@ -171,7 +173,7 @@ if (rows.length === 0 && cursor) {
 const openId = idParam(Astro.url.searchParams.get('open') ?? undefined) ?? rows[0]?.id ?? null;
 const open = openId ? await getMessage(db, openId) : null;
 const dupes = possibleDuplicates(rows);
-const recent = open && !open.letter ? await listNewest(db, { limit: 20 }) : [];
+const recent = canPublish && open && !open.letter ? await listNewest(db, { limit: 20 }) : [];
 const signer = (m: { sentAs: string; name: string | null; courseYear: string | null }) =>
   [m.sentAs === 'named' && m.name ? m.name : 'Anonymous', m.courseYear].filter(Boolean).join(', ');
 const when = (d: Date) => {
@@ -190,7 +192,7 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
   {problem && <p class="admin-error-summary" role="alert">{problem}</p>}
 
   <section class="panel prompt-bar" aria-label="This week’s prompt">
-    <form method="post" class="prompt-form">
+    <form method="post" class="prompt-form" data-unsaved>
       <input type="hidden" name="intent" value="prompt" />
       <div class="field">
         <label for="prompt">This week’s prompt</label>
@@ -276,11 +278,11 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
                 {open.status !== 'shortlisted' && open.status !== 'published' && (
                   <button class="btn btn-primary" type="submit" name="intent" value="shortlisted" form="single">Shortlist</button>
                 )}
-                {open.letter ? (
+                {canPublish && (open.letter ? (
                   <a class="btn btn-secondary" href={`/admin/stories/${open.letter.id}`}>Edit the letter</a>
                 ) : (
-                  <button class="btn btn-secondary" type="button" data-open-dialog="publish-letter">Mark as published</button>
-                )}
+                  <button class="btn btn-secondary" type="button" data-open-dialog="publish-letter">Publish letter</button>
+                ))}
                 {open.status !== 'archived' && <button class="btn btn-secondary" type="submit" name="intent" value="archived" form="single">Archive</button>}
                 {open.status !== 'new' && open.status !== 'published' && <button class="btn btn-secondary" type="submit" name="intent" value="new" form="single">Move back to New</button>}
               </div>
@@ -314,7 +316,7 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
   }
 
   {
-    open && !open.letter && (
+    canPublish && open && !open.letter && (
       <dialog class="dialog" id="publish-letter" aria-labelledby="letter-title" slot="dialogs">
         <form method="post">
           <input type="hidden" name="intent" value="publish" />
@@ -358,9 +360,7 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
   }
 </Admin>
 
-<script>
-  import '../../../scripts/sumat-inbox';
-</script>
+
 
 <style>
   .prompt-bar {
@@ -371,10 +371,14 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 16px;
+    gap: 12px;
+    min-width: 0;
+  }
+  .prompt-form .btn {
+    min-height: 42px;
   }
   .prompt-form .field {
-    flex: 1 1 320px;
+    flex: 1 1 220px;
   }
   .switch {
     align-items: center;
@@ -529,15 +533,18 @@ const STATUS_TAG: Record<MessageStatus, { label: string; tone: string }> = {
     font-weight: 500;
     line-height: 26px;
   }
-  @media (min-width: 1024px) {
+  @media (min-width: 1200px) {
     .prompt-bar {
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(280px, max-content);
+      align-items: end;
+      gap: 24px;
     }
-    .prompt-bar > form:first-child {
-      flex: 1;
+    .prompt-bar .switch {
+      min-height: 42px;
     }
+  }
+  @media (min-width: 1024px) {
     .panes {
       grid-template-columns: 460px minmax(0, 1fr);
       gap: 24px;

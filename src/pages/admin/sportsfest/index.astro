@@ -50,8 +50,8 @@ const STATUS = { upcoming: 'Coming up', ongoing: 'Ongoing', final: 'Final' };
 const v = (k: string) => (values[k] ?? '') as string;
 ---
 
-<Admin title="Sportsfests" section="sportsfest">
-  <a slot="actions" class="btn btn-secondary" href="/admin/sportsfest/tribus">Tribus</a>
+<Admin title="Sportsfest" section="sportsfest" subtitle="Manage tournament records and the public archive.">
+  <a slot="actions" class="btn btn-primary" href="#new-tournament">Add Sportsfest</a>
   <section class="panel archive">
     <div class="panel-head">
       <h2>{URUGYAS.name}</h2>
@@ -64,7 +64,7 @@ const v = (k: string) => (values[k] ?? '') as string;
       rows.length === 0 ? (
         <div class="empty-state">
           <h2>No tournament records yet</h2>
-          <p>Add the next one on the right. Its hub, tally and events appear at /sportsfest.</p>
+          <p>Use Add Sportsfest to start one. Its hub, tally and events appear at /sportsfest.</p>
         </div>
       ) : (
         <div class="table-wrap">
@@ -86,7 +86,7 @@ const v = (k: string) => (values[k] ?? '') as string;
         </div>
       )
     }
-    <form class="panel form" method="post">
+    <form class="panel form" method="post" id="new-tournament" data-unsaved>
       <h2>Add a Sportsfest</h2>
       <p class="panel-note">Every current tribu takes part. You can change that next.</p>
       <div class="row two">

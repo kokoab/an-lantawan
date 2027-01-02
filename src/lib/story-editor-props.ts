@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { type Doc, emptyDoc } from '../core/content/doc';
+import type { StaffChoice } from '../core/people-search';
 import type { CreditRole } from '../core/stories';
 import type { Db } from '../db/client';
 import { listAllSections } from '../db/queries/admin/sections';
@@ -26,6 +27,7 @@ export interface EditorStory {
     alt: string;
     caption: string;
     credit: string;
+    creditPersonId?: number | null;
     focalX: number;
     focalY: number;
   } | null;
@@ -45,7 +47,7 @@ export interface EditorStory {
 
 export interface EditorChoices {
   sections: Array<{ id: number; name: string; slug: string; parentId: number | null }>;
-  people: Array<{ id: number; name: string; slug: string }>;
+  people: StaffChoice[];
   events: Array<{ id: number; name: string; year: number }>;
 }
 
@@ -108,6 +110,7 @@ export async function storyEditorProps(
           alt: media.alt,
           caption: media.caption,
           creditText: media.creditText,
+          creditPersonId: media.creditPersonId,
           creditName: people.name,
           focalX: media.focalX,
           focalY: media.focalY,
@@ -148,6 +151,7 @@ export async function storyEditorProps(
             key: cover.key,
             alt: cover.alt ?? '',
             caption: cover.caption ?? '',
+            creditPersonId: cover.creditPersonId,
             credit: cover.creditName ?? cover.creditText ?? '',
             focalX: cover.focalX,
             focalY: cover.focalY,

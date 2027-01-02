@@ -8,6 +8,8 @@ import MenuIcon from '../../assets/icons/menu.svg';
 import MenuMobileIcon from '../../assets/icons/menu-mobile.svg';
 import SearchIcon from '../../assets/icons/search.svg';
 import type { Navigation } from '../../db/queries/navigation';
+import ThemePicker from '../ThemePicker.svelte';
+import ThemeToggle from '../ThemeToggle.svelte';
 import Torch from '../Torch.astro';
 import ReadingProgress from './ReadingProgress.astro';
 import SearchField from './SearchField.astro';
@@ -55,6 +57,7 @@ const sportsfestLinks = sportsfest
     </nav>
 
     <div class="actions">
+      <ThemeToggle />
       <a class="search-link" href="/search" aria-label="Search">
         <SearchIcon />
       </a>
@@ -66,6 +69,7 @@ const sportsfestLinks = sportsfest
     </div>
 
     <div class="actions-phone">
+      <ThemeToggle />
       <a class="btn btn-sunrise print-link" href="/print">Print</a>
       <button class="icon-button" type="button" aria-expanded="false" aria-controls="site-menu" data-menu-toggle>
         <span class="menu-closed"><MenuMobileIcon /><span class="visually-hidden">Open menu</span></span>
@@ -91,7 +95,7 @@ const sportsfestLinks = sportsfest
               <p class="group-label">Sportsfest</p>
               <a href="/sportsfest">
                 {sportsfest.name}
-                {ongoing && <span class="tag">Ongoing</span>}
+                {ongoing && <span class="tag on-sunrise">Ongoing</span>}
               </a>
               {sportsfestLinks.map((l) => <a href={l.href}>{l.label}</a>)}
             </div>
@@ -109,6 +113,7 @@ const sportsfestLinks = sportsfest
 
       <div class="foot">
         <p>{tagline}</p>
+        <ThemePicker name="menu-theme" />
         <SocialLinks facebookUrl={facebookUrl} instagramUrl={instagramUrl} />
       </div>
     </div>
@@ -122,7 +127,7 @@ const sportsfestLinks = sportsfest
           sportsfest && (
             <a href="/sportsfest">
               Sportsfest
-              {ongoing && <span class="tag">Ongoing</span>}
+              {ongoing && <span class="tag on-sunrise">Ongoing</span>}
             </a>
           )
         }
@@ -134,6 +139,7 @@ const sportsfestLinks = sportsfest
         {nav.write.map((l) => <a href={l.href}>{l.label}</a>)}
       </div>
 
+      <ThemePicker name="phone-theme" />
       <SocialLinks class="phone-social" facebookUrl={facebookUrl} instagramUrl={instagramUrl} follow layout="column" />
     </div>
   </div>
@@ -243,6 +249,12 @@ const sportsfestLinks = sportsfest
     display: none;
   }
 
+  @media (max-width: 359px) {
+    .lockup { font-size: 18px; gap: 6px; }
+    .print-link { padding-inline: 10px; }
+    .actions-phone { gap: 0; }
+  }
+
   @media (min-width: 1024px) {
     .bar {
       padding-inline: var(--gutter);
@@ -346,6 +358,8 @@ const sportsfestLinks = sportsfest
       display: flex;
       flex-direction: column;
       gap: 32px;
+      max-height: 100%;
+      overflow-y: auto;
       padding: 40px var(--gutter) 48px;
       border-bottom: 1px solid var(--ink);
     }
@@ -407,6 +421,7 @@ const sportsfestLinks = sportsfest
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 24px;
     padding-top: 16px;
     border-top: 1px solid var(--grey-300);
     font-size: 15px;
@@ -414,7 +429,7 @@ const sportsfestLinks = sportsfest
     letter-spacing: -0.01em;
   }
   .foot p {
-    margin: 0;
+    margin: 0 auto 0 0;
     font-weight: 500;
     color: var(--grey-600);
   }

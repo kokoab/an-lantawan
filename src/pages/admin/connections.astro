@@ -1,0 +1,168 @@
+---
+import { NewsroomError, publicationAccount } from '../../core/newsroom-rules';
+import { db } from '../../db/client';
+import Admin from '../../layouts/Admin.astro';
+import { editorOf, record } from '../../lib/admin';
+import {
+  canStore,
+  demoMode,
+  disconnect,
+  driveClient,
+  driveCredentials,
+  facebookCredentials,
+  managed,
+  saveGrant,
+  verifyPage,
+} from '../../lib/newsroom-integrations/connections';
+import { beginDrive, finishDrive } from '../../lib/newsroom-integrations/drive-consent';
+
+const me = editorOf(Astro);
+if (me.roleId !== 1) return new Response(null, { status: 403 });
+const logChange = (summary: string) =>
+  record(me, { action: 'update', entityType: 'settings', summary });
+const here = '/admin/connections';
+const demo = demoMode();
+const secure =
+  Astro.url.protocol === 'https:' ||
+  ['127.0.0.1', 'localhost', '[::1]'].includes(Astro.url.hostname);
+const enabled = canStore() && secure;
+const google = driveClient();
+const googleReady = !!(google.id && google.secret);
+const params = Astro.url.searchParams;
+const result = params.get('result');
+const notices = new Map([
+  ['drive', 'Google Drive connected. Ticket files will go to the publication folder.'],
+  ['facebook', 'Facebook Page connected. No post was sent.'],
+  [
+    'removed',
+    'Connection removed from this workspace. To revoke the grant, remove access in the provider account.',
+  ],
+]);
+let error =
+  result === 'drive-error'
+    ? 'Couldn’t connect Drive. Check the redirect URI, account and Drive API, then try again.'
+    : result === 'account'
+      ? 'Choose the publication account to connect Drive.'
+      : '';
+if (params.has('code') || params.has('error') || params.has('state')) {
+  if (!enabled) return Astro.redirect(here, 303);
+  try {
+    await finishDrive(db, Astro.url, Astro.cookies, me.id);
+    await logChange('Connected the publication Drive');
+    return Astro.redirect(here + '?result=drive', 303);
+  } catch (reason) {
+    return Astro.redirect(
+      here +
+        '?result=' +
+        (reason instanceof NewsroomError && reason.message.includes('publication Google')
+          ? 'account'
+          : 'drive-error'),
+      303,
+    );
+  }
+}
+if (params.get('start') === 'drive' && enabled && googleReady && !managed('drive'))
+  return Astro.redirect(beginDrive(Astro.url.origin, Astro.cookies, me.id), 303);
+if (Astro.request.method === 'POST') {
+  if (!enabled || Astro.request.headers.get('origin') !== Astro.url.origin)
+    return new Response(null, { status: 403 });
+  const length = Number(Astro.request.headers.get('content-length'));
+  if (!Number.isSafeInteger(length) || length <= 0 || length > 16000)
+    return new Response(null, { status: 413 });
+  try {
+    const form = await Astro.request.formData();
+    const intent = form.get('intent');
+    if (intent === 'forget-drive' || intent === 'forget-facebook') {
+      await disconnect(db, intent === 'forget-drive' ? 'drive' : 'facebook');
+      await logChange(
+        intent === 'forget-drive'
+          ? 'Disconnected the publication Drive'
+          : 'Disconnected the Facebook Page',
+      );
+      return Astro.redirect(here + '?result=removed', 303);
+    }
+    if (intent !== 'connect-facebook' || managed('facebook'))
+      return new Response(null, { status: 400 });
+    const id = String(form.get('page') ?? '').trim();
+    const token = String(form.get('token') ?? '').trim();
+    const name = await verifyPage(id, token);
+    await saveGrant(db, me.id, 'facebook', { id, name, token });
+    await logChange('Connected the Facebook Page');
+    return Astro.redirect(here + '?result=facebook', 303);
+  } catch (reason) {
+    Astro.response.status = 422;
+    error =
+      reason instanceof NewsroomError
+        ? reason.message
+        : 'Couldn’t save the connection. Check the server settings and try again.';
+  }
+}
+const drive = await driveCredentials(db).catch(() => null);
+const fb = await facebookCredentials(db).catch(() => null);
+const root = drive?.DRIVE_FOLDER_ID;
+const page = fb?.FACEBOOK_PAGE_ID;
+const driveOn = !!(root && drive?.DRIVE_REFRESH_TOKEN && googleReady);
+const fbOn = !!(page && fb?.FACEBOOK_PAGE_ACCESS_TOKEN);
+if (!drive || !fb)
+  error =
+    'One or more stored connections could not be read. Check the server key and Google client.';
+const message = notices.get(result ?? '');
+---
+<Admin title="Connections" section="settings" subtitle="Manage the publication accounts used by the newsroom.">
+  {message && !error && !demo && <p class="admin-notice" role="status">{message}</p>}
+  {error && <p class="admin-error-summary" role="alert">{error}</p>}
+  {demo ? <p class="admin-notice">This demo keeps uploads local and can’t send posts. Use the signed-in newsroom to connect accounts.</p> :
+   !enabled && <p class="admin-notice">{!secure?'Open this page over HTTPS to set up connections.':'Set the NEWSROOM_CONNECTION_KEY Worker secret to enable secure setup.'}</p>}
+  <div class="providers">
+    <section class="panel">
+      <header><h2>Google Drive</h2><span class:list={['status',{on:driveOn}]}>{driveOn?'Configured':'Not connected'}</span></header>
+      <p>Sign in as <strong>{publicationAccount}</strong>. The app will create or reuse the <strong>An Lantawan Newsroom</strong> folder for ticket files and Google Docs.</p>
+      {driveOn && <a href={`https://drive.google.com/drive/folders/${root}`} target="_blank" rel="noopener noreferrer">Open publication folder ↗</a>}
+      {managed('drive') ? <p>Managed through Worker secrets.</p> : enabled && <>
+        {!googleReady&&<p>Configure the Google OAuth web client before connecting.</p>}
+        <details>
+          <summary>Google Cloud setup</summary>
+          <p>Enable the Drive API and add this authorized redirect URI to the OAuth web client.</p>
+          <code>{Astro.url.origin}{here}</code>
+          <p>The app asks for access to files it creates or opens. Drive sharing stays under your control.</p>
+        </details>
+        {googleReady&&<a class="btn btn-sunrise" href={here+'?start=drive'}>{driveOn?'Reconnect Google Drive':'Connect Google Drive'}</a>}
+        {driveOn && <form method="post"><button class="btn btn-secondary" name="intent" value="forget-drive" data-confirm="Disconnect Drive? Existing files will stay in Drive.">Disconnect Drive</button></form>}
+      </>}
+    </section>
+    <section class="panel">
+      <header><h2>Facebook Page</h2><span class:list={['status',{on:fbOn}]}>{fbOn?'Configured':'Not connected'}</span></header>
+      <p>Publishers can preview the caption and selected photos on a ready ticket before confirming a live post.</p>
+      {fbOn && <a href={`https://www.facebook.com/${page}`} rel="noopener noreferrer" target="_blank">Open Page {page} ↗</a>}
+      {managed('facebook') ? <p>Managed through Worker secrets.</p> : enabled && <>
+        <details open={!fbOn}>
+          <summary>{fbOn?'Replace Page token':'Connect a Page'}</summary>
+          <p>Use a Page access token with <code>pages_manage_posts</code>, <code>pages_read_engagement</code> and <code>pages_show_list</code>. We check the Page identity and read access without posting.</p>
+          <form method="post" class="form" autocomplete="off">
+            <label>Page ID<input name="page" inputmode="numeric" pattern="[1-9][0-9]{0,29}" maxlength="30" value={page??''} required /></label>
+            <label>Page access token<input type="password" name="token" autocomplete="new-password" maxlength="5000" required /></label>
+            <button class="btn btn-sunrise" name="intent" value="connect-facebook">Verify and save Page</button>
+          </form>
+        </details>
+        {fbOn && <form method="post"><button class="btn btn-secondary" name="intent" value="forget-facebook" data-confirm="Disconnect this Facebook Page? Existing posts will remain on Facebook.">Disconnect Page</button></form>}
+      </>}
+    </section>
+  </div>
+</Admin>
+<style>
+ .providers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:16px;align-items:start;max-width:1100px}
+ .providers section{display:flex;flex-direction:column;gap:18px;min-width:0;padding:24px;border-radius:10px}
+ header{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+ .status{color:var(--nr-muted);font-size:13px;display:flex;gap:6px;align-items:center}
+ .status::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--nr-offline)}
+ .on::before{background:var(--nr-online)}
+ p{line-height:1.55;color:var(--nr-muted);overflow-wrap:anywhere}
+ strong{color:var(--nr-dark)}
+ summary{cursor:pointer;font-weight:600}
+ details > :not(summary){margin-top:12px}
+ code{font-size:13px;overflow-wrap:anywhere}
+ label{display:grid;gap:6px;font-size:14px;font-weight:500}
+ .btn{align-self:start}
+ a:not(.btn){text-decoration:underline;text-underline-offset:3px}
+ @media(max-width:600px){.providers section{padding:16px}}
+</style>

@@ -1,0 +1,41 @@
+---
+import GoogleButton from '../../components/admin/GoogleButton.astro';
+import { authError } from '../../core/auth/messages';
+import AdminAuth from '../../layouts/AdminAuth.astro';
+import { registrationLink } from '../../lib/auth-cookies';
+
+if (Astro.locals.editor) return Astro.redirect('/admin', 303);
+const status = Astro.url.searchParams.get('status');
+const showStatus = ['pending', 'closed', 'active'].includes(status ?? '');
+const error = authError(Astro.url);
+---
+
+<AdminAuth title="Request access">
+  {status === 'pending' ? (
+    <>
+      <h1>Request pending</h1>
+      <p role="status">A Super admin will review your request. Once approved, sign in with the same Google account.</p>
+    </>
+  ) : status === 'active' ? (
+    <>
+      <h1>You already have access</h1>
+      <p>Sign in with the Google account you just used.</p>
+    </>
+  ) : status === 'closed' ? (
+    <>
+      <h1>Request closed</h1>
+      <p>This account can’t submit another request. Contact the editorial board if you still need access.</p>
+    </>
+  ) : (
+    <>
+      <h1>Request access</h1>
+      <p>We’ll send your Google name and verified email to a Super admin for approval.</p>
+      {error && <p class="error" role="alert">{error}</p>}
+      <GoogleButton href={registrationLink(Astro.cookies)} register />
+    </>
+  )}
+  {showStatus && <a class="btn btn-primary" href="/admin/signin">Back to sign in</a>}
+  <Fragment slot="alternate">
+    {!showStatus && <a href="/admin/signin">Sign in</a>}
+  </Fragment>
+</AdminAuth>

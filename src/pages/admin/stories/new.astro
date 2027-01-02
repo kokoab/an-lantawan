@@ -14,6 +14,6 @@ const host = new URL(Astro.site ?? Astro.url).host;
 ---
 
 <Admin title="New story" section="stories" bare>
-  <StoryEditor client:only="svelte" {...props} host={host} me={editor.person?.name ?? null} />
+  <StoryEditor client:only="svelte" {...props} host={host} me={editor.person?.name ?? editor.name} canPublish={editor.permissions.includes('publish')} canPin={editor.permissions.includes('website')} canUseMedia={editor.permissions.includes('media')} />
   <noscript><p class="admin-error-summary">The story editor needs JavaScript. Turn it on, then reload.</p></noscript>
 </Admin>

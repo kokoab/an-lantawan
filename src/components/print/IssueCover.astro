@@ -22,7 +22,7 @@ const kindLabel = issue.kind === 'newsletter' ? 'Newsletter' : 'Special publicat
       <img src={photoUrl(issue.coverKey, large ? 960 : 480)} alt={`Cover of ${issue.title}`} loading={large ? 'eager' : 'lazy'} decoding="async" />
     </div>
   ) : (
-    <div class:list={['cover', 'designed', issue.kind, large && 'large']} aria-hidden="true">
+    <div class:list={['cover', 'designed', 'on-sunrise', issue.kind, large && 'large']} aria-hidden="true">
       <span class="wordmark">An Lantawan</span>
       <span class="meta">
         <span>{kindLabel}</span>

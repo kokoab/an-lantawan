@@ -17,10 +17,11 @@ const NAMES = { 1: 'gold', 2: 'silver', 3: 'bronze' } as const;
 
 <style>
   .count {
+    color: var(--fixed-ink);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--ink);
+    border: 1px solid var(--fixed-ink);
     font-weight: 700;
     letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
@@ -29,7 +30,7 @@ const NAMES = { 1: 'gold', 2: 'silver', 3: 'bronze' } as const;
     background: var(--sunrise);
   }
   .silver {
-    background: var(--grey-300);
+    background: var(--silver);
   }
   .bronze {
     background: var(--copper);

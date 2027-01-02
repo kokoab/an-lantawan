@@ -29,7 +29,7 @@ export type Saved =
       updatedAt: number;
       status: string;
       revision: number;
-      resolved: Array<{ id: number; name: string }>;
+      resolved: Array<{ id: number; name: string; slug: string }>;
     }
   | {
       ok: false;
@@ -53,7 +53,8 @@ async function replay(db: Db, key: string): Promise<Saved | null> {
   if (!prior) return null;
   if (prior.revision !== 1 || prior.status !== 'draft') return conflict(db, prior.id);
   const story = await getStoryForEdit(db, prior.id);
-  const resolved = story?.credits.map((c) => ({ id: c.personId, name: c.name })) ?? [];
+  const resolved =
+    story?.credits.map((c) => ({ id: c.personId, name: c.name, slug: c.slug })) ?? [];
   return { ok: true, ...prior, updatedAt: prior.updatedAt.getTime(), resolved };
 }
 
@@ -154,6 +155,9 @@ export async function saveStoryPayload(
       : await getSettings(db, { 'home.pinned_story_id': null as number | null });
   const pinned = existing && currentPin?.['home.pinned_story_id'] === existing.id;
   const pin = Boolean(pinned) === p.pinned ? null : currentPin;
+  if (pin && !editor.permissions.includes('website')) {
+    return { ok: false, errors: { form: 'Ask a website editor to change the top story.' } };
+  }
   let saved: Awaited<ReturnType<typeof saveStory>>;
   try {
     saved = await saveStory(
@@ -230,7 +234,6 @@ export async function checksFor(db: Db, story: Existing) {
     : [];
   return publishChecks({
     title: story.title,
-    dek: story.dek,
     sectionId: story.sectionId,
     slug: story.slug,
     body: story.body,

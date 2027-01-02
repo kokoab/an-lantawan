@@ -65,7 +65,7 @@ const canUndo = (r: (typeof rows)[number]) =>
   r.undo && now.getTime() - r.at.getTime() <= UNDO_DAYS * 86_400_000;
 ---
 
-<Admin title="Activity" section="overview" subtitle="Every change in the admin, newest first. Restore undoes a change." back={{ label: 'Overview', href: '/admin' }}>
+<Admin title="Activity" section="overview" subtitle="Every change in the admin, newest first. Restore undoes a change." back={{ label: 'Newsroom', href: '/admin' }}>
   {problem && <p class="admin-error-summary" role="alert">{problem}</p>}
   <form class="filters" method="get">
     <label>

@@ -1,0 +1,25 @@
+---
+import google from '../../assets/icons/google.png';
+
+interface Props {
+  href: string;
+  register?: boolean;
+}
+const { href, register } = Astro.props;
+---
+
+<a class="btn btn-primary" href={href}>
+  <img src={google.src} width="20" height="20" alt="" />
+  {register ? 'Continue with Google' : 'Sign in with Google'}
+</a>
+
+<style>
+  img {
+    width: 24px;
+    height: 24px;
+    padding: 4px;
+    border-radius: 50%;
+    background: var(--white);
+    object-fit: contain;
+  }
+</style>

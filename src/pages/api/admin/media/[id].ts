@@ -2,13 +2,14 @@ import type { APIRoute } from 'astro';
 import { z } from 'zod';
 import { db } from '../../../../db/client';
 import { getMedia, updateMedia } from '../../../../db/queries/admin/media';
-import { findPersonByName } from '../../../../db/queries/admin/staff';
+import { findPersonByName, getPersonById } from '../../../../db/queries/admin/staff';
 import { editorOf, idParam, record } from '../../../../lib/admin';
 import { readJson, reply } from '../../../../lib/api';
 
 const body = z.object({
   alt: z.string().trim().max(300),
   caption: z.string().trim().max(500),
+  creditPersonId: z.number().int().positive().nullable().optional(),
   credit: z.string().trim().max(120),
   focalX: z.number().min(0).max(1),
   focalY: z.number().min(0).max(1),
@@ -28,7 +29,14 @@ export const PATCH: APIRoute = async (context) => {
   const d = input.data;
   let creditPersonId: number | null = null;
   let creditText: string | null = d.credit || null;
-  if (d.credit) {
+  if (d.creditPersonId) {
+    if (d.creditPersonId !== file.creditPersonId) {
+      const person = await getPersonById(db, d.creditPersonId);
+      if (!person || person.archivedAt) return reply({ ok: false, error: 'Invalid credit' }, 400);
+    }
+    creditPersonId = d.creditPersonId;
+    creditText = null;
+  } else if (d.creditPersonId === undefined && d.credit) {
     creditPersonId = await findPersonByName(db, d.credit);
     if (creditPersonId) creditText = null;
   }

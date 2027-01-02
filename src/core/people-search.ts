@@ -137,20 +137,31 @@ export function settleText(chosen: string[], text: string, people: string[]) {
 }
 
 export type CreditPerson = { id: number | null; name: string };
-export type StaffChoice = { id: number; name: string; slug: string };
+export type StaffChoice = {
+  id: number;
+  name: string;
+  slug: string;
+  avatarUrl?: string | null;
+  position?: string;
+};
 
 /** Keep each staff ID even when two people share a display name. */
-export function creditSuggestions(query: string, people: StaffChoice[], chosen: CreditPerson[]) {
+export function creditSuggestions(
+  query: string,
+  people: StaffChoice[],
+  chosen: CreditPerson[],
+  limit = SUGGESTION_LIMIT,
+) {
   const selected = new Set(chosen.map((c) => c.id));
   const available = people.filter((p) => !selected.has(p.id));
   const found = suggest(
     query,
     available.map((p) => p.name),
     chosen.filter((c) => c.id === null).map((c) => c.name),
+    limit,
   );
-  const matches = found.people.flatMap((name) =>
-    available.filter((p) => sameKey(p.name) === sameKey(name)),
-  );
+  const byName = Map.groupBy(available, (p) => sameKey(p.name));
+  const matches = found.people.flatMap((name) => byName.get(sameKey(name)) ?? []);
   const added = findPerson(
     query,
     chosen.map((p) => p.name),

@@ -191,6 +191,7 @@ const targets = shareTargets(url).map((t) => ({ ...t, Icon: icons[t.id] }));
   }
   /* Keyboard focus, from the Figma: a yellow fill and a black ring set off by a gap. */
   .control:focus-visible {
+    color: var(--on-sunrise);
     background: var(--yellow);
     outline: 1px solid var(--ink);
     outline-offset: 4px;

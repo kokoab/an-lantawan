@@ -2,9 +2,11 @@ import { env } from 'cloudflare:workers';
 import { decodeIdToken } from 'arctic';
 import type { APIRoute } from 'astro';
 import { checkIdToken, safeNextPath } from '../../core/auth/google';
+import { registrationProfile } from '../../core/auth/registration';
 import { db } from '../../db/client';
 import { logActivity } from '../../db/queries/activity';
 import { createSession, findActiveEditor } from '../../db/queries/auth';
+import { requestAccess } from '../../db/queries/registration';
 import {
   clearOAuthCookies,
   OAUTH_NEXT_COOKIE,
@@ -17,9 +19,12 @@ import { underLimit } from '../../lib/rate-limit';
 
 /** Google sends the browser back here after the person picks an account. */
 export const GET: APIRoute = async ({ request, url, cookies, redirect }) => {
+  const savedState = cookies.get(OAUTH_STATE_COOKIE)?.value;
+  const registering = savedState?.startsWith('request.');
+  const screen = registering ? '/admin/register' : '/admin/signin';
   const fail = (error: string) => {
     clearOAuthCookies(cookies);
-    return redirect(`/admin/signin?error=${error}`, 303);
+    return redirect(`${screen}?error=${error}`, 303);
   };
 
   if (!(await underLimit(env.AUTH_LIMITER, request, 'auth'))) return fail('busy');
@@ -29,7 +34,6 @@ export const GET: APIRoute = async ({ request, url, cookies, redirect }) => {
 
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
-  const savedState = cookies.get(OAUTH_STATE_COOKIE)?.value;
   const verifier = cookies.get(OAUTH_VERIFIER_COOKIE)?.value;
   const next = safeNextPath(cookies.get(OAUTH_NEXT_COOKIE)?.value);
   // The state must match the one this browser was given, or the reply isn't ours.
@@ -39,8 +43,8 @@ export const GET: APIRoute = async ({ request, url, cookies, redirect }) => {
   try {
     const tokens = await client.google.validateAuthorizationCode(code, verifier);
     claims = decodeIdToken(tokens.idToken());
-  } catch (err) {
-    console.error('Google sign-in failed', err);
+  } catch {
+    console.error('Google sign-in failed');
     return fail('google');
   }
 
@@ -52,12 +56,24 @@ export const GET: APIRoute = async ({ request, url, cookies, redirect }) => {
 
   const editor = await findActiveEditor(db, checked.email);
   clearOAuthCookies(cookies);
+  if (registering) {
+    if (editor) return redirect('/admin/register?status=active', 303);
+    const profile = registrationProfile.safeParse(checked);
+    if (!profile.success) return fail('profile');
+    const status = await requestAccess(db, profile.data);
+    return redirect(`/admin/register?status=${status}`, 303);
+  }
   if (!editor) {
     console.warn('Sign-in refused for an email not on the admin list');
     return redirect('/admin/denied', 303);
   }
 
-  const { token, expiresAt } = await createSession(db, editor.id);
+  const { token, expiresAt } = await createSession(
+    db,
+    editor.id,
+    new Date(),
+    checked.avatarUrl ?? null,
+  );
   setSessionCookie(cookies, token, expiresAt);
   await logActivity(db, {
     editorId: editor.id,
@@ -66,6 +82,5 @@ export const GET: APIRoute = async ({ request, url, cookies, redirect }) => {
     entityId: editor.id,
     summary: `${editor.name} signed in as ${editor.email}`,
   });
-  // Next, the person picks who they are; then they land where they were going.
-  return redirect(`/admin/who?next=${encodeURIComponent(next)}`, 303);
+  return redirect(next, 303);
 };

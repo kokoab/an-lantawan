@@ -123,7 +123,7 @@ if (Astro.request.method === 'POST') {
     if (!parsed.ok) editErrors = parsed.errors;
     else if (!term) editErrors.position = `${person.name} isn’t on the ${year} staff anymore.`;
     else if (person.id === editor.person?.id && person.canEdit && !parsed.data.canEdit) {
-      editErrors.canEdit = 'You can’t take away your own admin access. Ask another editor to.';
+      editErrors.canEdit = 'Choose another editing name before removing this one.';
     } else {
       const d = parsed.data;
       const photo = await resolveUpload(
@@ -154,7 +154,7 @@ if (Astro.request.method === 'POST') {
           entityId: person.id,
           summary:
             person.canEdit !== d.canEdit
-              ? `${d.canEdit ? 'Let' : 'Stopped'} ${d.name} ${d.canEdit ? 'sign in to' : 'signing in to'} the admin`
+              ? `${d.canEdit ? 'Added' : 'Removed'} ${d.name} ${d.canEdit ? 'to' : 'from'} the editing names`
               : `Edited ${d.name}`,
         });
         return doneRedirect(Astro, `${here}&edit=${person.id}`, 'saved');
@@ -249,7 +249,7 @@ const av = (k: string) => (addValues[k] ?? '') as string;
       editing && (
         <section class="panel" id="edit" aria-labelledby="edit-title">
           <h2 id="edit-title">Edit person</h2>
-          <form class="form" method="post" enctype="multipart/form-data">
+          <form class="form" method="post" enctype="multipart/form-data" data-unsaved>
             <input type="hidden" name="intent" value="save" />
             <input type="hidden" name="personId" value={editing.personId} />
             <input type="hidden" name="termId" value={editing.termId} />
@@ -291,8 +291,8 @@ const av = (k: string) => (addValues[k] ?? '') as string;
             <label class="switch">
               <input type="checkbox" name="canEdit" checked={evOn('canEdit')} />
               <span class="switch-text">
-                <strong>Can sign in to the admin</strong>
-                <span>Adds them to the “Who’s editing?” list.</span>
+                <strong>Show in editing names</strong>
+                <span>Adds their name to the publication account’s activity log picker. Sign-in access is managed separately.</span>
               </span>
             </label>
             {editErrors.canEdit && <p class="field-error">{editErrors.canEdit}</p>}
@@ -316,7 +316,7 @@ const av = (k: string) => (addValues[k] ?? '') as string;
   </datalist>
 
   <dialog class="dialog" id="add-person" aria-labelledby="add-title" slot="dialogs" data-open={addOpen ? '' : undefined}>
-    <form method="post" enctype="multipart/form-data">
+    <form method="post" enctype="multipart/form-data" data-unsaved>
       <input type="hidden" name="intent" value="add" />
       <div class="dialog-head">
         <div>
@@ -363,8 +363,8 @@ const av = (k: string) => (addValues[k] ?? '') as string;
         <label class="switch">
           <input type="checkbox" name="canEdit" checked={addValues.canEdit === 'on'} />
           <span class="switch-text">
-            <strong>Can sign in to the admin</strong>
-            <span>Adds them to the “Who’s editing?” list.</span>
+            <strong>Show in editing names</strong>
+            <span>Adds their name to the publication account’s activity log picker. Sign-in access is managed separately.</span>
           </span>
         </label>
       </div>
@@ -376,9 +376,7 @@ const av = (k: string) => (addValues[k] ?? '') as string;
   </dialog>
 </Admin>
 
-<script>
-  import '../../../scripts/admin-staff';
-</script>
+
 
 <style>
   .year .field {

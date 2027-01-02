@@ -12,8 +12,19 @@ export type PersonInput = Pick<
 /** Everyone who can be credited, for pickers. Archived people are left out. */
 export async function listPeopleChoices(db: Db) {
   return db
-    .select({ id: people.id, name: people.name, slug: people.slug })
+    .select({
+      id: people.id,
+      name: people.name,
+      slug: people.slug,
+      avatarUrl: sql<string | null>`'/media/' || ${media.key}`,
+      position: sql<string>`coalesce((
+        select ${staffTerms.position} from ${staffTerms}
+        where ${staffTerms.personId} = ${people.id}
+        order by ${staffTerms.schoolYear} desc, ${staffTerms.id} desc limit 1
+      ), '')`,
+    })
     .from(people)
+    .leftJoin(media, eq(media.id, people.photoId))
     .where(isNull(people.archivedAt))
     .orderBy(asc(people.name));
 }

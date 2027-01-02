@@ -2,7 +2,9 @@
   --inset: clamp(20px, 2.5vw, 36px);
   display: grid;
   grid-template-columns: clamp(384px, 32.5vw, 468px) minmax(0, 1fr);
-  min-height: 100dvh;
+  min-height: calc(100dvh - 104px);
+  border-radius: var(--nr-radius);
+  border: 1px solid var(--nr-line);
   grid-template-rows: auto 1fr;
   background: var(--white);
   font-size: 15px;
@@ -49,8 +51,8 @@
 }
 .rs-bar button[type="submit"] {
   background: var(--yellow);
-  color: var(--ink);
-  border-color: var(--ink);
+  color: var(--on-sunrise);
+  border-color: var(--on-sunrise);
 }
 .rs-bar button[type="submit"]:is(:hover, :focus-visible) {
   background: var(--sunrise-hover);
@@ -115,7 +117,8 @@
   padding: 0;
 }
 .rs-colors button {
-  color: var(--white);
+  color: var(--fixed-white);
+  background: var(--fixed-white);
   min-height: auto;
   aspect-ratio: 1;
 }
@@ -146,7 +149,7 @@
   visibility: hidden;
 }
 .rs-colors button:is(:nth-child(2), :nth-child(3), :nth-child(4)) svg {
-  color: var(--ink);
+  color: var(--fixed-ink);
 }
 .rs-colors button:hover,
 .rs-file:hover,
@@ -180,7 +183,7 @@
 }
 .rs-options > :is([aria-pressed="true"], :has(:checked)) {
   background: var(--ink);
-  color: white;
+  color: var(--white);
   border-color: var(--ink);
 }
 .rs-hint {
@@ -189,7 +192,8 @@
 }
 .rs-preview {
   background: var(--grey-100);
-  padding: clamp(16px, 2.8vw, 40px);
+  padding: clamp(12px, 2.8vw, 40px);
+  min-width: 0;
   text-align: center;
 }
 .rs-preview-head {
@@ -212,15 +216,15 @@
   width: min(100%, 390px);
   margin-inline: auto;
 }
-@media (min-width: 901px) {
+@media (min-width: 1161px) {
   .rs-preview {
     position: sticky;
     top: 0;
     align-self: start;
-    min-height: calc(100dvh - 80px);
+    min-height: calc(100dvh - 136px);
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 1160px) {
   .reader-settings {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -250,7 +254,7 @@
     margin-bottom: 16px;
   }
 }
-@media (max-width: 360px) {
+@media (max-width: 430px) {
   .rs-bar {
     flex-wrap: wrap;
   }

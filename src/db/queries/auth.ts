@@ -1,7 +1,9 @@
 import { and, desc, eq, isNull, lt } from 'drizzle-orm';
 import { generateToken, hashToken, newExpiry, sessionState } from '../../core/auth/session';
+import type { Permission } from '../../core/newsroom';
+import { publicationAccount } from '../../core/newsroom-rules';
 import type { Db } from '../client';
-import { editors, people, sessions, staffTerms } from '../schema';
+import { editors, newsroomRoles, people, sessions, staffTerms } from '../schema';
 
 /**
  * Who is using the admin: the Google account that signed in (usually the publication's
@@ -11,6 +13,9 @@ export interface SignedInEditor {
   id: number;
   name: string;
   email: string;
+  roleId: number;
+  permissions: Permission[];
+  avatarUrl: string | null;
   person: { id: number; name: string } | null;
 }
 
@@ -25,11 +30,19 @@ export async function findActiveEditor(db: Db, email: string) {
 }
 
 /** Starts a session and returns the token for the cookie. Also clears expired sessions. */
-export async function createSession(db: Db, editorId: number, now = new Date()) {
+export async function createSession(
+  db: Db,
+  editorId: number,
+  now = new Date(),
+  avatarUrl?: string | null,
+) {
   const token = generateToken();
   const expiresAt = newExpiry(now);
   await db.batch([
     db.delete(sessions).where(lt(sessions.expiresAt, now)),
+    ...(avatarUrl === undefined
+      ? []
+      : [db.update(editors).set({ avatarUrl }).where(eq(editors.id, editorId))]),
     db.insert(sessions).values({ id: await hashToken(token), editorId, expiresAt }),
   ]);
   return { token, expiresAt };
@@ -54,7 +67,14 @@ export async function validateSession(
     .select({
       expiresAt: sessions.expiresAt,
       remember: sessions.remember,
-      editor: { id: editors.id, name: editors.name, email: editors.email },
+      editor: {
+        id: editors.id,
+        name: editors.name,
+        email: editors.email,
+        roleId: editors.roleId,
+        avatarUrl: editors.avatarUrl,
+      },
+      permissions: newsroomRoles.permissions,
       archivedAt: editors.archivedAt,
       personId: people.id,
       personName: people.name,
@@ -63,6 +83,7 @@ export async function validateSession(
     })
     .from(sessions)
     .innerJoin(editors, eq(editors.id, sessions.editorId))
+    .innerJoin(newsroomRoles, eq(newsroomRoles.id, editors.roleId))
     .leftJoin(people, eq(people.id, sessions.personId))
     .where(eq(sessions.id, id))
     .limit(1);
@@ -75,10 +96,14 @@ export async function validateSession(
   }
   // Someone taken off the editing list has to pick again (and can't pick themselves).
   const person =
-    row.personId && row.personName && row.personAllowed && !row.personArchived
+    row.editor.email === publicationAccount &&
+    row.personId &&
+    row.personName &&
+    row.personAllowed &&
+    !row.personArchived
       ? { id: row.personId, name: row.personName }
       : null;
-  const editor = { ...row.editor, person };
+  const editor = { ...row.editor, permissions: row.permissions, person };
   if (state === 'refresh') {
     const expiresAt = newExpiry(now, row.remember);
     await db.update(sessions).set({ expiresAt }).where(eq(sessions.id, id));

@@ -167,7 +167,7 @@ const ne = failedNew?.errors ?? {};
 
   {
     tribus.length > 0 && (
-      <form class="all" method="post" enctype="multipart/form-data">
+      <form class="all" method="post" enctype="multipart/form-data" data-unsaved>
         <input type="hidden" name="intent" value="save-all" />
         <div class="tribus">
           {tribus.map((t) => {
@@ -220,7 +220,7 @@ const ne = failedNew?.errors ?? {};
     ))
   }
 
-  <form class="panel form add" method="post" enctype="multipart/form-data">
+  <form class="panel form add" method="post" enctype="multipart/form-data" data-unsaved>
     <div class="panel-head"><h2>Add a tribu</h2></div>
     <input type="hidden" name="intent" value="add" />
     <div class="row two">

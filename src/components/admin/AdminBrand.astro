@@ -1,5 +1,4 @@
 ---
-/** The torch, “An Lantawan” and “Admin” under it, as in the admin frames. */
 import Torch from '../Torch.astro';
 
 interface Props {
@@ -10,25 +9,17 @@ const Tag = href ? 'a' : 'div';
 ---
 
 <Tag class="admin-brand" href={href}>
-  <span class="lockup">
-    <Torch />
-    <span class="name">An Lantawan</span>
-  </span>
-  <span class="label">Admin</span>
+  <Torch />
+  <span class="name">An Lantawan</span>
 </Tag>
 
 <style>
   .admin-brand {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .lockup {
-    display: flex;
     align-items: center;
-    gap: 11px;
+    gap: 10px;
   }
-  .lockup :global(svg) {
+  .admin-brand :global(svg) {
     width: 22.5px;
     height: 36px;
   }
@@ -37,11 +28,5 @@ const Tag = href ? 'a' : 'div';
     font-weight: 600;
     line-height: 27.6px;
     letter-spacing: -0.03em;
-  }
-  .label {
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 16px;
-    color: var(--grey-600);
   }
 </style>

@@ -6,6 +6,7 @@
 interface Option {
   value: string | number;
   label: string;
+  person?: { avatarUrl?: string | null; position?: string };
 }
 
 interface Props {
@@ -84,7 +85,7 @@ const common = {
       <select {...common}>
         {empty !== undefined && <option value="">{empty}</option>}
         {options.map((o) => (
-          <option value={o.value} selected={String(o.value) === String(shown)}>
+          <option value={o.value} data-avatar={o.person ? o.person.avatarUrl ?? '' : undefined} data-position={o.person?.position} selected={String(o.value) === String(shown)}>
             {o.label}
           </option>
         ))}

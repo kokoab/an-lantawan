@@ -100,7 +100,7 @@ const label = (s: { kind: string; section: { name: string }; publishedAt: Date |
 
   {problem && <p class="admin-error-summary" role="alert">{problem}</p>}
 
-  <form method="post" id="home-form" class="columns main-side">
+  <form method="post" id="home-form" class="columns main-side" data-unsaved data-staged={staged || state.banner !== saved.banner ? "" : undefined}>
     <input type="hidden" name="pin" value={state.pin ?? ''} />
     <div class="stack">
       <section class="panel" aria-labelledby="pinned-title">
@@ -226,9 +226,7 @@ const label = (s: { kind: string; section: { name: string }; publishedAt: Date |
   </dialog>
 </Admin>
 
-<script>
-  import '../../../scripts/admin-home';
-</script>
+
 
 <style>
   .stack {

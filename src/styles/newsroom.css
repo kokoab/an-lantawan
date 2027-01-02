@@ -1,0 +1,400 @@
+/* Workspace · Newsroom. Geist, sunrise and the shared timing scale come from site.css. */
+body.newsroom {
+  --nr-dark: #19212b;
+  --nr-muted: #59616d;
+  --nr-line: #e1e4e8;
+  --nr-border: #d5d9df;
+  --nr-pale: #f7f8fa;
+  --nr-selection: #fff0a0;
+  --nr-column: #eff1f4;
+  --nr-ticket-border: #dfe3e8;
+  --nr-placeholder: #e5e9ee;
+  --nr-surface: var(--surface);
+  --nr-linked-ticket: #365982;
+  --nr-sidebar: #f5f6f8;
+  --nr-nav-text: #343d47;
+  --nr-hover: #e9ecf0;
+  --nr-button-hover: #ebedf0;
+  --nr-avatar: #e9edf1;
+  --nr-field-border: #c9cfd6;
+  --nr-field-focus: #9099a6;
+  --nr-field-open: #9fa8b3;
+  --nr-focus: #365982;
+  --nr-primary-border: #edc21d;
+  --nr-underline: #eab700;
+  --nr-danger-hover: #b22217;
+  --nr-date-hover: #fff7ca;
+  --nr-date-muted: #777;
+  --nr-date-selected: #ffe461;
+  --nr-date-focus: #856400;
+  --nr-option-selected: #fff8d2;
+  --nr-option-active: #fff9da;
+  --nr-link: #265892;
+  --nr-mention: #214d82;
+  --nr-mention-bg: #e7effa;
+  --nr-toolbar-active: #174884;
+  --nr-toolbar-active-bg: #d9e7fa;
+  --nr-mine: #fff9d8;
+  --nr-today: #fffceb;
+  --nr-event-hover: #fff4ad;
+  --nr-drag-border: #d3ae00;
+  --nr-drag-bg: #fff8c9;
+  --nr-drop-border: #b39700;
+  --nr-card-hover-border: #c4a821;
+  --nr-blocked-bg: #f3f3f1f5;
+  --nr-todo-count: #dfe4ea;
+  --nr-scale-fill: #394c63;
+  --nr-review-text: #8a5705;
+  --nr-due-bg: #fff4ce;
+  --nr-due-text: #714605;
+  --nr-returned-bg: #fff9e8;
+  --nr-returned-border: #f5df98;
+  --nr-returned-rule: #e9daab;
+  --nr-error-text: #a2241a;
+  --nr-error-bg: #fff2f0;
+  --nr-offline: #858d99;
+  --nr-online: #258354;
+  --nr-radius: 10px;
+  background: var(--grey-50);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 20px;
+  overflow: hidden;
+}
+
+.newsroom dialog::backdrop {
+  --nr-backdrop: rgb(16 23 34 / 40%);
+}
+
+.newsroom [data-stage="todo"] {
+  --nr-stage: #414956;
+  --nr-stage-bg: #e9ecf0;
+}
+.newsroom [data-stage="review"] {
+  --nr-stage: var(--nr-review-text);
+  --nr-stage-bg: #fff1be;
+}
+.newsroom [data-stage="ready"] {
+  --nr-stage: #365982;
+  --nr-stage-bg: #e5edf8;
+}
+.newsroom [data-stage="published"] {
+  --nr-stage: #27634d;
+  --nr-stage-bg: #ddf2e9;
+}
+
+@media screen {
+  [data-theme="dark"] body.newsroom {
+    --white: #1d2024;
+    --surface: var(--white);
+    --ink: #f4f5f7;
+    --grey-50: #15171a;
+    --grey-100: #272b31;
+    --grey-300: #363b42;
+    --grey-600: #abb3bd;
+    --nr-dark: var(--ink);
+    --nr-muted: var(--grey-600);
+    --nr-line: var(--grey-300);
+    --nr-border: #434a53;
+    --nr-pale: #22262b;
+    --nr-selection: #51451b;
+    --nr-column: #191c20;
+    --nr-ticket-border: #3c424b;
+    --nr-placeholder: #343a42;
+    --nr-linked-ticket: #a8cbf4;
+    --nr-sidebar: #191c20;
+    --nr-nav-text: #d8dce1;
+    --nr-hover: #2b3036;
+    --nr-button-hover: #31363e;
+    --nr-avatar: #343b45;
+    --nr-field-border: #515965;
+    --nr-field-focus: #aeb8c5;
+    --nr-field-open: #8c98a8;
+    --nr-focus: #a8cbf4;
+    --nr-date-hover: #40391f;
+    --nr-date-muted: #9aa2ad;
+    --nr-date-selected: var(--nr-selection);
+    --nr-date-focus: var(--sunrise-hover);
+    --nr-option-selected: var(--nr-selection);
+    --nr-option-active: #40391f;
+    --nr-link: #a8cbf4;
+    --nr-mention: #b2d3ff;
+    --nr-mention-bg: #203751;
+    --nr-toolbar-active: #c6e0ff;
+    --nr-toolbar-active-bg: #2b4563;
+    --nr-mine: #37321f;
+    --nr-today: #2d2a20;
+    --nr-event-hover: #484023;
+    --nr-drag-bg: #3a341f;
+    --nr-blocked-bg: rgb(25 28 32 / 96%);
+    --nr-todo-count: #3d444f;
+    --nr-scale-fill: #afc5de;
+    --nr-review-text: #ffd77f;
+    --nr-due-bg: #49391d;
+    --nr-due-text: #ffdb8b;
+    --nr-returned-bg: #352e21;
+    --nr-returned-border: #6b582c;
+    --nr-returned-rule: #5f5030;
+    --nr-error-text: var(--red);
+    --nr-error-bg: #432523;
+    --nr-online: #55c68c;
+    --nr-published-text: #95dfbe;
+    --nr-published-bg: #1b4033;
+  }
+  /* Search rows draw the field around both the icon and the input. */
+  [data-theme="dark"] .newsroom :where(input[type="search"]:not(.nr-field)) {
+    background: transparent;
+    color: var(--nr-dark);
+  }
+  [data-theme="dark"] .newsroom ::placeholder {
+    color: var(--nr-muted);
+    opacity: 1;
+  }
+  [data-theme="dark"] .newsroom dialog::backdrop {
+    --nr-backdrop: rgb(0 0 0 / 60%);
+  }
+  [data-theme="dark"] .newsroom [data-stage="todo"] {
+    --nr-stage: #cbd2dc;
+    --nr-stage-bg: #323841;
+  }
+  [data-theme="dark"] .newsroom [data-stage="review"] {
+    --nr-stage-bg: #49391d;
+  }
+  [data-theme="dark"] .newsroom [data-stage="ready"] {
+    --nr-stage: #a8cbf4;
+    --nr-stage-bg: #243c57;
+  }
+  [data-theme="dark"] .newsroom [data-stage="published"] {
+    --nr-stage: var(--nr-published-text);
+    --nr-stage-bg: var(--nr-published-bg);
+  }
+  [data-theme="dark"] .newsroom :where(dialog, [popover]) {
+    background-color: var(--nr-surface);
+    color: var(--ink);
+  }
+}
+
+.newsroom :where(h1, h2, h3, p, ul, ol) {
+  margin: 0;
+}
+.newsroom :where(h1, h2, h3) {
+  letter-spacing: -0.02em;
+}
+.newsroom h1 {
+  font-size: 32px;
+  line-height: 36px;
+}
+.newsroom h2 {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+}
+.newsroom h3 {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.newsroom :where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    scale 135ms var(--settle),
+    background-color var(--t-hover) var(--settle),
+    color var(--t-hover) var(--settle);
+}
+.newsroom
+  :where(
+    .nr-button,
+    .nr-icon-button,
+    .nr-select button,
+    .date-field button,
+    .nr-sliding-tabs button,
+    .nr-sliding-tabs a,
+    .admin .btn,
+    [aria-label="Newsroom"] :is(a, button)
+  ):active:not(:disabled) {
+  scale: 0.965;
+}
+.newsroom :where(button:disabled, input:disabled, select:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.newsroom :focus-visible {
+  outline: 2px solid var(--nr-focus);
+  outline-offset: 2px;
+}
+.newsroom :where(input, textarea, select) {
+  min-width: 0;
+  accent-color: var(--nr-dark);
+}
+.newsroom
+  :is(textarea, input:not([type="radio"], [type="checkbox"]), [contenteditable="true"]):focus {
+  outline: none;
+}
+.nr-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nr-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.nr-muted {
+  color: var(--nr-muted);
+}
+.nr-error {
+  color: var(--red);
+}
+.nr-panel {
+  background: var(--nr-surface);
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius);
+  min-width: 0;
+}
+.nr-field {
+  transition: border-color 150ms var(--settle);
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--nr-field-border);
+  background: var(--nr-surface);
+  color: var(--nr-dark);
+  border-radius: 6px;
+}
+.newsroom .nr-field:focus:not([aria-invalid="true"]) {
+  border-color: var(--nr-field-focus);
+  box-shadow: none;
+}
+.nr-button,
+.nr-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--nr-border);
+  background: var(--nr-surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgb(20 28 46 / 4%);
+}
+.nr-button.quiet,
+.nr-icon-button {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.nr-icon-button {
+  padding: 0;
+  width: 36px;
+  flex: none;
+}
+.nr-button.primary {
+  color: var(--on-sunrise);
+  background: var(--sunrise);
+  border-color: var(--nr-primary-border);
+}
+.nr-button.danger {
+  background: var(--danger-fill);
+  color: var(--fixed-white);
+  border-color: var(--danger-fill);
+}
+.nr-button:hover:not(:disabled),
+.nr-icon-button:hover:not(:disabled) {
+  background: var(--nr-button-hover);
+}
+.nr-button.primary:hover:not(:disabled) {
+  background: var(--sunrise-hover);
+}
+.nr-button.danger:hover:not(:disabled) {
+  background: var(--nr-danger-hover);
+}
+@keyframes nr-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (max-width: 767px) {
+  .nr-button,
+  .nr-icon-button {
+    min-height: 44px;
+  }
+  .nr-icon-button {
+    width: 44px;
+  }
+  .nr-field {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .newsroom h1 {
+    font-size: 28px;
+    line-height: 34px;
+  }
+}
+
+#nr-tool {
+  display: contents;
+}
+
+/* Each Astro form page and the workspace island use this same fixed shell. */
+.nr-shell {
+  display: grid;
+  height: 100dvh;
+  grid-template: 56px minmax(0, 1fr) / 232px minmax(0, 1fr);
+  transition: grid-template-columns var(--t-exit) var(--settle);
+}
+.nr-shell:has(> nav.collapsed),
+.nr-shell:has(> astro-island > nav.collapsed) {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.nr-shell > :is(astro-island, #nr-tool) > main {
+  min-width: 0;
+  padding: 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.nr-shell > :is(astro-island, #nr-tool) > main:focus-visible {
+  outline: none;
+}
+@media (max-width: 767px) {
+  .nr-shell,
+  .nr-shell:has(> nav.collapsed),
+  .nr-shell:has(> astro-island > nav.collapsed) {
+    grid-template: 56px minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .nr-shell > :is(astro-island, #nr-tool) > main {
+    grid-row: 2;
+    padding: 16px;
+  }
+}
+
+.nr-shell .nr-route-error {
+  position: fixed;
+  z-index: 10;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, calc(100vw - 24px));
+  padding: 12px;
+  justify-content: space-between;
+  box-shadow: 0 4px 20px #19212b20;
+}
+.nr-shell .nr-route-error p {
+  flex: 1;
+}

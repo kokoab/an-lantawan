@@ -1,6 +1,8 @@
 import { defineMiddleware } from 'astro:middleware';
+import { canOpenAdmin, publicationAccount } from './core/newsroom-rules';
 import { db } from './db/client';
 import { validateSession } from './db/queries/auth';
+import { adminRedirect } from './lib/admin-host';
 import { clearSessionCookie, SESSION_COOKIE, setSessionCookie } from './lib/auth-cookies';
 import {
   edgeCacheOf,
@@ -11,9 +13,9 @@ import {
 } from './lib/public-cache';
 import { FALLBACK_CSP, SECURITY_HEADERS } from './lib/security-headers';
 
-/** Admin pages anyone may open: the sign-in screen and the "not on the list" screen. */
-const PUBLIC_ADMIN_PATHS = new Set(['/admin/signin', '/admin/denied']);
-/** Signed in, but nobody has said who is editing yet: only the picker opens. */
+/** Admin pages anyone may open: sign-in, registration and access denial. */
+const PUBLIC_ADMIN_PATHS = new Set(['/admin/register', '/admin/signin', '/admin/denied']);
+/** Only the publication account may optionally attribute legacy work to a masthead name. */
 const PICK_PERSON_PATH = '/admin/who';
 
 const isAdminPage = (path: string) => path === '/admin' || path.startsWith('/admin/');
@@ -25,7 +27,17 @@ const buildId = () => (typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : '');
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { cookies, url, locals } = context;
-  const path = url.pathname.replace(/\/+$/, '') || '/';
+  let path: string;
+  try {
+    path =
+      decodeURIComponent(url.pathname)
+        .replace(/\/{2,}/g, '/')
+        .replace(/\/+$/, '') || '/';
+  } catch {
+    return new Response('Bad address.', { status: 400 });
+  }
+  const destination = adminRedirect(url, path, context.request.method);
+  if (destination) return context.redirect(destination, 302);
   locals.editor = null;
 
   const token = cookies.get(SESSION_COOKIE)?.value;
@@ -68,19 +80,27 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return Response.json({ ok: false, error: 'origin' }, { status: 403 });
   }
 
-  // Signed in with the shared account, but nobody picked a name: everything waits on the picker.
-  if (
-    locals.editor &&
-    !locals.editor.person &&
-    path !== PICK_PERSON_PATH &&
-    !PUBLIC_ADMIN_PATHS.has(path)
-  ) {
-    if (isAdminApi(path)) {
-      return Response.json({ ok: false, error: 'pick_person' }, { status: 401 });
+  if (locals.editor && (isAdminPage(path) || isAdminApi(path))) {
+    if (path === PICK_PERSON_PATH && locals.editor.email !== publicationAccount)
+      return context.redirect('/admin', 303);
+    const expectedEditor = context.request.headers.get('X-Newsroom-Editor');
+    if (isAdminApi(path) && expectedEditor && expectedEditor !== String(locals.editor.id)) {
+      return Response.json(
+        {
+          ok: false,
+          message:
+            'The signed-in account changed in another tab. Switch back to the original account and retry. Your changes have not been saved.',
+        },
+        { status: 409 },
+      );
     }
-    if (isAdminPage(path)) {
-      const nextPath = encodeURIComponent(`${url.pathname}${url.search}`);
-      return context.redirect(`${PICK_PERSON_PATH}?next=${nextPath}`, 303);
+    if (
+      !canOpenAdmin(path, context.request.method, locals.editor.permissions, locals.editor.roleId)
+    ) {
+      const message = 'Your role cannot open this area.';
+      return isAdminApi(path)
+        ? Response.json({ ok: false, error: 'forbidden', message }, { status: 403 })
+        : new Response(message, { status: 403, headers: { 'Cache-Control': 'no-store' } });
     }
   }
 

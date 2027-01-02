@@ -9,19 +9,14 @@ import { db } from '../../../db/client';
 import { getIssueById } from '../../../db/queries/admin/issues';
 import { getMedia } from '../../../db/queries/admin/media';
 import { PAGE_TURNS } from '../../../db/schema';
-import {
-  doneMessage,
-  doneRedirect,
-  editorOf,
-  idParam,
-  readFormWithFiles,
-} from '../../../lib/admin';
+import Admin from '../../../layouts/Admin.astro';
+import { doneRedirect, editorOf, idParam, one, readFormWithFiles } from '../../../lib/admin';
 import { saveReader } from '../../../lib/reader-save';
 import { mediaUrl } from '../../../lib/urls';
-import '../../../styles/site.css';
-import '../../../styles/admin.css';
 import '../../../styles/reader-settings.css';
 
+const editor = editorOf(Astro);
+const canUpload = editor.permissions.includes('media');
 const id = idParam(Astro.params.id);
 const issue = id && (await getIssueById(db, id));
 if (!issue) return Astro.redirect('/admin/print');
@@ -29,7 +24,9 @@ let error = null;
 if (Astro.request.method === 'POST') {
   if (acceptsFileForm(Astro.request)) {
     const form = await readFormWithFiles(Astro.request);
-    error = await saveReader(db, issue, form, editorOf(Astro));
+    if (!canUpload && (Object.keys(form.files).length || one(form.values, 'pdfId')))
+      return new Response('Media permission is required to upload files.', { status: 403 });
+    error = await saveReader(db, issue, form, editor);
     if (!error) return doneRedirect(Astro, `/admin/print/${id}`, 'saved');
   } else error = 'Use a background up to 10 MB and audio up to 12 MB. Upload the PDF separately.';
   Astro.response.status = 422;
@@ -47,19 +44,8 @@ const colors = {
   '#213a35': 'Green',
   '#283348': 'Navy',
 };
-const notice = doneMessage(Astro.url);
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <meta name="robots" content="noindex, nofollow" />
-    <title>Reader settings · {issue.title}</title>
-  </head>
-  <body class="admin">
-    <main>
+<Admin title={`Reader settings · ${issue.title}`} section="print" bare>
       <form class="reader-settings" method="post" enctype="multipart/form-data" data-unsaved>
         <header class="rs-bar">
           <a href={`/admin/print?edit=${id}`}><Back />Print issues</a>
@@ -70,11 +56,11 @@ const notice = doneMessage(Astro.url);
         <div class="rs-fields">
           <h1>Reader settings</h1>
           {error && <p class="field-error" role="alert">{error}</p>}
-          {notice && !error && <p role="status">{notice}</p>}
+
           <div>
             <h2>Publication PDF</h2>
             <input type="hidden" name="pages" value={issue.pages ?? ''} />
-            <PdfUpload id="r-pdf" current={pdf} preview pages={issue.pages} />
+            {canUpload ? <PdfUpload id="r-pdf" current={pdf} preview pages={issue.pages} /> : <p>{uploadName(pdf.key)}</p>}
             <p hidden data-pdf-waiting>Waiting for the upload to finish.</p>
           </div>
           <div>
@@ -83,9 +69,9 @@ const notice = doneMessage(Astro.url);
               {Object.entries(colors).map(([code,label])=><button type="button" aria-label={label} title={label} data-color-choice={code} aria-pressed={code===issue.backgroundColor.toLowerCase()}><Check /></button>)}
               <label>Custom<input class="visually-hidden" type="color" name="backgroundColor" value={issue.backgroundColor.toLowerCase()} /></label>
             </div>
-            <label class="rs-file">
+            <label class="rs-file" hidden={!canUpload}>
               <UploadImage /><span data-file-label>{image?'Change background image':'Upload background image'}</span>
-              <input type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp,image/gif" name="background" data-file />
+              <input type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp,image/gif" name="background" disabled={!canUpload} data-file />
             </label>
             {image && <label class="rs-remove"><input type="checkbox" name="remove_background" />Remove background image</label>}
           </div>
@@ -101,9 +87,9 @@ const notice = doneMessage(Astro.url);
               <p>{uploadName(issue.audioKey)}</p>
               <audio controls preload="none" src={mediaUrl(issue.audioKey)}></audio>
             </>}
-            <label class="rs-file">
+            <label class="rs-file" hidden={!canUpload}>
               <UploadImage /><span data-file-label>{issue.audioKey?'Change audio':'Upload audio'}</span>
-              <input type="file" class="visually-hidden" accept=".mp3,.wav,audio/mpeg,audio/wav" name="audio" data-file />
+              <input type="file" class="visually-hidden" accept=".mp3,.wav,audio/mpeg,audio/wav" name="audio" disabled={!canUpload} data-file />
             </label>
             {issue.audioKey && <label class="rs-remove"><input type="checkbox" name="remove_audio" />Remove soundtrack</label>}
             <p>One MP3 or WAV up to 12 MB for this issue. Readers choose when to play it.</p>
@@ -126,11 +112,8 @@ const notice = doneMessage(Astro.url);
           <button type="button" class="link-button" data-choose>Choose a page to preview</button>
         </div>
       </form>
-    </main>
+
     <script>
-      import '../../../scripts/admin';
-      import '../../../scripts/admin-print';
       import '../../../scripts/reader/settings';
     </script>
-  </body>
-</html>
+</Admin>

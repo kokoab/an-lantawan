@@ -1,0 +1,80 @@
+---
+import { z } from 'zod';
+import Field from '../../components/admin/Field.astro';
+import { reviewForm } from '../../core/auth/registration';
+import { db } from '../../db/client';
+import { accessRoles, pendingRequests, reviewRequest } from '../../db/queries/registration';
+import Admin from '../../layouts/Admin.astro';
+import { doneRedirect, editorOf, readForm } from '../../lib/admin';
+import { formatStamp } from '../../lib/format';
+
+const me = editorOf(Astro);
+const after = z.coerce
+  .number()
+  .int()
+  .nonnegative()
+  .catch(0)
+  .parse(Astro.url.searchParams.get('after'));
+let problem = '';
+if (Astro.request.method === 'POST') {
+  if (Astro.request.headers.get('Origin') !== Astro.url.origin)
+    return new Response(null, { status: 403 });
+  const decision = reviewForm.safeParse(await readForm(Astro.request));
+  if (!decision.success) {
+    Astro.response.status = 422;
+    problem = 'Check the staff name and access role. Each field can contain up to 80 characters.';
+  } else if (await reviewRequest(db, me.id, decision.data)) {
+    return doneRedirect(
+      Astro,
+      after ? `/admin/requests?after=${after}` : '/admin/requests',
+      'saved',
+    );
+  } else {
+    Astro.response.status = 409;
+    problem = 'The request, account or role changed. Check the current list before trying again.';
+  }
+}
+const [requests, roles] = await Promise.all([pendingRequests(db, after), accessRoles(db)]);
+const page = requests.slice(0, 20);
+---
+
+<Admin title="Access requests" section="settings" back={{ label: 'People and roles', href: '/admin?view=people' }}>
+  {problem && <p class="admin-error-summary" role="alert">{problem}</p>}
+  <p class="panel-note">Confirm each email with the editorial board. Google verifies the email address, but anyone can choose a profile name. Approval grants sign-in access immediately.</p>
+  {!page.length && <p class="panel" role="status">{after ? 'No more pending requests.' : 'No pending requests.'}</p>}
+  {page.map((request) => (
+    <details class="panel request">
+      <summary>
+        <strong><bdi>{request.name}</bdi></strong>
+        <span dir="ltr">{request.email}</span>
+        <span class="muted small">{formatStamp(request.createdAt)}</span>
+      </summary>
+      <form class="form" method="post" autocomplete="off">
+        <input type="hidden" name="id" value={request.id} />
+        <div class="fields">
+          <Field id={`name-${request.id}`} name="name" label="Staff name" value={request.name.length <= 80 ? request.name : ''} maxlength={80} required />
+          <Field id={`role-${request.id}`} name="roleId" type="select" label="Access role" options={roles} value={4} required />
+          <Field id={`position-${request.id}`} name="position" label="Position" maxlength={80} />
+          <Field id={`department-${request.id}`} name="department" label="Department" maxlength={80} />
+        </div>
+        <p class="panel-note">The role controls permissions. Position and department describe the work. Rejected accounts can’t request access again.</p>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" name="intent" value="approve" data-confirm={`Grant newsroom access to ${request.email}?`}>Approve access</button>
+          <button class="btn btn-danger" type="submit" name="intent" value="reject" formnovalidate data-confirm={`Reject the request from ${request.email}? This account won’t be able to reapply.`}>Reject request</button>
+        </div>
+      </form>
+    </details>
+  ))}
+  <div class="form-actions">
+    {after > 0 && <a class="btn btn-secondary" href="/admin/requests">First page</a>}
+    {requests.length > page.length && <a class="btn btn-secondary" href={`/admin/requests?after=${page[page.length-1].id}`}>Next page</a>}
+  </div>
+</Admin>
+
+<style>
+  .request { display:block; min-width:0; overflow-wrap:anywhere }
+  summary { cursor:pointer; line-height:1.5 }
+  summary span { display:block; margin-left:1.1em }
+  .request form { margin-top:20px }
+  .fields { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)) }
+</style>

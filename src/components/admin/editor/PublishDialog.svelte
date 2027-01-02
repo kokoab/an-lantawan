@@ -110,13 +110,14 @@ const lead = $derived(
     font-weight: 700;
   }
   .problem .mark {
-    border-color: var(--red);
-    background: var(--red);
-    color: var(--white);
+    border-color: var(--danger-fill);
+    background: var(--danger-fill);
+    color: var(--fixed-white);
   }
   .warning .mark {
     border-color: var(--ink);
     background: var(--sunrise-hover);
+    color: var(--on-sunrise);
   }
   .problem .text,
   .warning .text {

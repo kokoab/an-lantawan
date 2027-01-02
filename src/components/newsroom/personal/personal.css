@@ -1,0 +1,404 @@
+.nr-personal {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  --rule: 1px solid var(--grey-300);
+}
+.nr-personal h1 {
+  letter-spacing: -0.03em;
+}
+.nr-personal header p {
+  margin-top: 6px;
+  color: var(--grey-600);
+}
+.nr-personal .actions header {
+  margin-right: auto;
+}
+.nr-personal .personal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 776fr) minmax(292px, 364fr);
+  gap: 20px;
+  align-items: start;
+}
+.nr-personal nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  box-shadow: inset 0 -1px var(--grey-300);
+  overflow-x: auto;
+}
+.nr-personal nav button {
+  height: 42px;
+  flex: none;
+  color: var(--grey-600);
+  font-weight: 500;
+}
+.nr-personal nav .calendar {
+  margin-left: auto;
+  gap: 24px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.nr-personal nav button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.nr-personal nav button:focus-visible {
+  outline-offset: -2px;
+}
+.nr-personal nav button:hover,
+.nr-personal .bar button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.nr-personal .sheet {
+  min-width: 0;
+  background: var(--nr-surface);
+  border: var(--rule);
+}
+.nr-personal .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 18px;
+  min-height: 54px;
+  border-bottom: var(--rule);
+}
+.nr-personal h2 {
+  font-size: 18px;
+  line-height: 24px;
+}
+.nr-personal :is(small, .meta, .bar button, .phone-key) {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--grey-600);
+}
+.nr-personal .bar :is(small, button) {
+  font-weight: 500;
+}
+.nr-personal .bar button {
+  min-height: 36px;
+}
+.nr-personal .revision {
+  border-left: 5px solid var(--yellow);
+  background: var(--nr-surface);
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+}
+.nr-personal .revision div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.nr-personal .revision div:last-child {
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+.nr-personal .revision :is(small, button) {
+  margin-left: auto;
+  flex: none;
+}
+.nr-personal .revision strong {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.nr-personal .revision p {
+  font-size: 17px;
+  line-height: 24px;
+  white-space: pre-wrap;
+}
+.nr-personal .work-row {
+  display: flex;
+  align-items: stretch;
+}
+.nr-personal :is(.work-row + .work-row, .event + .event, .plan + .plan, .notice + .notice, .more) {
+  border-top: var(--rule);
+}
+.nr-personal .work {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  grid-template-columns: 36px minmax(0, 1fr) 142px auto;
+  grid-template-rows: auto auto;
+  gap: 4px 12px;
+  grid-template-areas: "icon title due stage" "icon meta due stage";
+  align-content: center;
+  min-height: 81px;
+  padding: 12px 0 12px 18px;
+}
+.nr-personal .type {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  background: var(--grey-100);
+}
+.nr-personal .work-title {
+  grid-area: title;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  align-self: end;
+}
+.nr-personal .meta {
+  grid-area: meta;
+  white-space: pre-wrap;
+  align-self: start;
+}
+.nr-personal .meta-key {
+  margin-right: 10px;
+}
+.nr-personal .due {
+  grid-area: due;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+.nr-personal .status .stage {
+  white-space: normal;
+  text-align: left;
+  max-width: 160px;
+}
+.nr-personal .status {
+  grid-area: stage;
+  justify-self: end;
+}
+.nr-personal .save {
+  width: 46px;
+  color: var(--grey-600);
+  padding-right: 6px;
+}
+.nr-personal :is(.bookmark, .phone-key) {
+  display: none;
+}
+.nr-personal .save:is(:focus-visible, :hover, .bookmarked) .chevron {
+  display: none;
+}
+.nr-personal .save:is(:focus-visible, :hover, .bookmarked) .bookmark {
+  display: inline;
+}
+.nr-personal .bookmarked svg {
+  color: var(--ink);
+  fill: var(--selection, var(--yellow));
+}
+.nr-personal :is(.notice, .plan, .event, .more) {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 12px 18px;
+}
+.nr-personal :is(.work, .save, .notice, .plan, .event, .more):hover {
+  background: var(--grey-50);
+}
+.nr-personal .event {
+  flex-direction: column;
+  align-items: start;
+  gap: 5px;
+  padding: 16px 18px;
+}
+.nr-personal .event small {
+  white-space: pre-wrap;
+  font-weight: 600;
+}
+.nr-personal .event strong {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.nr-personal .event span {
+  font-size: 14px;
+  color: var(--grey-600);
+}
+.nr-personal .plan {
+  align-items: center;
+  font-weight: 500;
+  min-height: 69px;
+}
+.nr-personal .plan > span {
+  flex: 1;
+}
+.nr-personal .plan small {
+  display: block;
+  font-weight: 400;
+  margin-top: 2px;
+}
+.nr-personal .plan > svg:last-child {
+  color: var(--grey-600);
+}
+.nr-personal .empty {
+  padding: 18px;
+  color: var(--nr-muted);
+}
+.nr-personal .notice {
+  min-height: 111px;
+  gap: 16px;
+  padding: 16px 24px;
+}
+.nr-personal .notice-body {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  white-space: pre-wrap;
+}
+.nr-personal .notice-body > span:first-child {
+  font-size: 16px;
+}
+.nr-personal .notice-body small {
+  font-size: 14px;
+  font-weight: 500;
+}
+.nr-personal .unread .notice-body > span:first-child {
+  font-weight: 600;
+}
+.nr-personal .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.nr-personal .unread .dot {
+  background: var(--ink);
+}
+.nr-personal .more {
+  justify-content: center;
+  min-height: 48px;
+  font-weight: 500;
+}
+.nr-personal .search-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.nr-personal .search-fields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.nr-personal .sr-only {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@media (hover: none) {
+  .nr-personal .save .chevron {
+    display: none;
+  }
+  .nr-personal .save .bookmark {
+    display: inline;
+  }
+}
+@container (max-width: 940px) {
+  .nr-personal .personal-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nr-personal aside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+@container (max-width: 650px) {
+  .nr-personal :is(.search-fields, aside) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nr-personal nav {
+    gap: 16px;
+  }
+  .nr-personal nav button {
+    font-size: 14px;
+    min-height: 44px;
+  }
+  .nr-personal nav .calendar,
+  .nr-personal .type,
+  .nr-personal .meta-key,
+  .nr-personal header p {
+    display: none;
+  }
+  .nr-personal .work {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto auto;
+    grid-template-areas: "key due" "title title" "meta stage";
+    padding: 13px 0 13px 14px;
+    gap: 7px 6px;
+  }
+  .nr-personal .phone-key {
+    display: block;
+    grid-area: key;
+    font-weight: 500;
+  }
+  .nr-personal .due {
+    font-size: 13px;
+    font-weight: 600;
+    text-align: right;
+  }
+  .nr-personal .work-title {
+    font-size: 16px;
+  }
+  .nr-personal .meta {
+    align-self: center;
+  }
+  .nr-personal .save {
+    padding: 0;
+    width: 40px;
+  }
+  .nr-personal .bar {
+    padding-inline: 14px;
+  }
+  .nr-personal .revision {
+    padding: 14px;
+    gap: 8px;
+    border-left-width: 4px;
+  }
+  .nr-personal .revision p {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .nr-personal .revision div {
+    font-size: 14px;
+    flex-wrap: wrap;
+  }
+  .nr-personal .revision div:last-child span {
+    flex: 1;
+    min-width: 100px;
+    font-size: 13px;
+    color: var(--grey-600);
+  }
+  .nr-personal .notice {
+    gap: 8px;
+    padding: 14px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "icon time" "body body";
+  }
+  .nr-personal .notice-body {
+    grid-area: body;
+    font-size: 14px;
+  }
+  .nr-personal .notice > small {
+    grid-area: time;
+    text-align: right;
+  }
+  .nr-personal .notice svg:last-child,
+  .nr-personal .dot {
+    display: none;
+  }
+  .nr-personal .notice-body > span:first-child {
+    font-size: 15px;
+  }
+  .nr-personal .actions header {
+    width: 100%;
+  }
+  .nr-personal .actions .nr-button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+}

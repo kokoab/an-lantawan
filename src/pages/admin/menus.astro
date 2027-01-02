@@ -67,7 +67,7 @@ const rowsFor = (group: string) => {
   </p>
   {
     EDITABLE_MENUS.map((m) => (
-      <form class="panel" method="post" id={`menu-${m.group}`}>
+      <form class="panel" method="post" data-unsaved id={`menu-${m.group}`}>
         <input type="hidden" name="group" value={m.group} />
         <div class="panel-head">
           <h2>{m.label}</h2>

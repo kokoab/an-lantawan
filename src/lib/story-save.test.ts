@@ -16,7 +16,15 @@ import { saveStoryPayload } from './story-save';
 
 vi.mock('./admin', () => ({ record: vi.fn() }));
 
-const editor = { id: 400, name: 'Editor', email: 'test@example.org', person: null };
+const editor = {
+  id: 400,
+  name: 'Editor',
+  email: 'test@example.org',
+  person: null,
+  roleId: 2,
+  permissions: [] as import('../core/newsroom').Permission[],
+  avatarUrl: null,
+};
 function draft(): StoryPayload {
   return storyPayload.parse({
     intent: 'autosave',
@@ -68,6 +76,25 @@ async function start(payload = draft()) {
 }
 
 describe('editor saves', () => {
+  it('shows each byline once with its own photo and most recent position, even for namesakes', async () => {
+    const { db, sqlite } = fixture;
+    sqlite.exec(`
+      INSERT INTO media(id,key,kind,mime,bytes) VALUES(405,'sam.webp','image','image/webp',1234);
+      UPDATE people SET photo_id=405 WHERE id=401;
+      INSERT INTO staff_terms(person_id,school_year,position) VALUES
+        (401,'2025-2026','News Editor'),(401,'2024-2025','Writer');
+    `);
+    const props = await storyEditorProps(db, null);
+    const choices = props?.people.filter((person) => person.name === 'Sam');
+    expect(choices).toHaveLength(2);
+    expect(choices).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 401, avatarUrl: '/media/sam.webp', position: 'News Editor' }),
+        expect.objectContaining({ id: 402, avatarUrl: null, position: '' }),
+      ]),
+    );
+  });
+
   it('replays a retried create once and preserves IDs even for identical names and editor credits', async () => {
     const { db, batches } = fixture;
     const p = draft();

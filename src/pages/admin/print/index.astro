@@ -17,6 +17,7 @@ import { removeIssue, saveIssue } from '../../../lib/issue-save';
 import { mediaUrl } from '../../../lib/urls';
 
 const editor = editorOf(Astro);
+const canUpload = editor.permissions.includes('media');
 const KIND = { newsletter: 'Newsletter', special: 'Special publication' };
 const thisMonth = new Date().toISOString().slice(0, 7);
 
@@ -33,6 +34,11 @@ if (Astro.request.method === 'POST') {
     });
   const form = await readFormWithFiles(Astro.request);
   const intent = one(form.values, 'intent');
+  if (
+    !canUpload &&
+    (intent === 'add' || Object.keys(form.files).length || one(form.values, 'pdfId'))
+  )
+    return new Response('Media permission is required to upload files.', { status: 403 });
   const issueId = Number(one(form.values, 'issueId'));
   const issue = Number.isInteger(issueId) && issueId > 0 ? await getIssueById(db, issueId) : null;
 
@@ -93,14 +99,15 @@ const [editUploaded, addUploaded] = await Promise.all([
 ---
 
 <Admin title="Print issues" section="print" subtitle={`${rows.length} ${rows.length === 1 ? 'issue' : 'issues'}`}>
-  <button slot="actions" class="btn btn-primary" type="button" data-open-dialog="add-issue"><PlusIcon /> Add issue</button>
+  <Fragment slot="actions">{canUpload && <button class="btn btn-primary" type="button" data-open-dialog="add-issue"><PlusIcon /> Add issue</button>}</Fragment>
 
   {
     rows.length === 0 ? (
       <div class="empty-state">
         <h2>No print issues yet</h2>
         <p>Upload a newsletter or special publication as a PDF. It shows up on the Print page.</p>
-        <button class="btn btn-primary" type="button" data-open-dialog="add-issue"><PlusIcon /> Add issue</button>
+        <button class="btn btn-primary" type="button" data-open-dialog="add-issue" disabled={!canUpload}><PlusIcon /> Add issue</button>
+        {!canUpload && <p>Ask an editor with media access to upload the PDF.</p>}
       </div>
     ) : (
       <div class="columns main-side">
@@ -143,7 +150,7 @@ const [editUploaded, addUploaded] = await Promise.all([
           <section class="panel" id="edit" aria-labelledby="edit-title">
             <h2 id="edit-title">Edit issue</h2>
             <a class="btn btn-secondary wide" href={`/admin/print/${editing.id}`}>Reader settings and preview</a>
-            <form class="form" method="post" enctype="multipart/form-data">
+            <form class="form" method="post" enctype="multipart/form-data" data-unsaved>
               <input type="hidden" name="intent" value="save" />
               <input type="hidden" name="issueId" value={editing.id} />
               <div class="field">
@@ -174,16 +181,16 @@ const [editUploaded, addUploaded] = await Promise.all([
               </div>
               <div class="field">
                 <span class="label">PDF</span>
-                <PdfUpload id="e-pdf" current={pdf ? { key: pdf.key, bytes: pdf.bytes } : null} uploaded={editUploaded} error={editErrors.pdf} />
+                {canUpload ? <PdfUpload id="e-pdf" current={pdf ? { key: pdf.key, bytes: pdf.bytes } : null} uploaded={editUploaded} error={editErrors.pdf} /> : <span>Ask an editor with media access to replace the PDF.</span>}
               </div>
               <div class="field">
                 <span class="label">Cover</span>
                 <div class="cover-row">
                   {cover ? <img class="cover" src={mediaUrl(cover.key)} alt="" /> : <span class="cover" />}
-                  <label class="btn btn-secondary file">
+                  {canUpload && <label class="btn btn-secondary file">
                     <UploadIcon /> <span data-file-label>{cover ? 'Replace cover' : 'Upload cover'}</span>
                     <input type="file" name="cover" accept="image/jpeg,image/png,image/webp,image/gif" class="visually-hidden" data-file />
-                  </label>
+                  </label>}
                 </div>
                 <p class="hint">Optional. Without one, the site shows a designed cover with the title.</p>
                 {editErrors.cover && <p class="field-error">{editErrors.cover}</p>}
@@ -206,8 +213,8 @@ const [editUploaded, addUploaded] = await Promise.all([
     )
   }
 
-  <dialog class="dialog" id="add-issue" aria-labelledby="add-title" slot="dialogs" data-open={addOpen ? '' : undefined}>
-    <form method="post" enctype="multipart/form-data">
+  <Fragment slot="dialogs">{canUpload && <dialog class="dialog" id="add-issue" aria-labelledby="add-title" data-open={addOpen ? '' : undefined}>
+    <form method="post" enctype="multipart/form-data" data-unsaved>
       <input type="hidden" name="intent" value="add" />
       <div class="dialog-head">
         <h2 id="add-title">Add an issue</h2>
@@ -261,7 +268,7 @@ const [editUploaded, addUploaded] = await Promise.all([
         <button type="submit" class="btn btn-sunrise"><PlusIcon /> Add issue</button>
       </div>
     </form>
-  </dialog>
+  </dialog>}</Fragment>
 
   {
     editing && (
@@ -281,9 +288,7 @@ const [editUploaded, addUploaded] = await Promise.all([
   }
 </Admin>
 
-<script>
-  import '../../../scripts/admin-print';
-</script>
+
 
 <style>
   .issues tbody tr.on > * {

@@ -72,7 +72,7 @@ if (Astro.request.method === 'POST') {
 <Admin title="URUGYAS 2026 archive" section="sportsfest" back={{ label: 'Sportsfests', href: '/admin/sportsfest' }}>
   <a slot="actions" class="btn btn-secondary" href={eventUrl(URUGYAS.year, item.slug, item.id)}>View on site</a>
   <div class="columns main-side">
-    <form class="panel form" method="post" action={here}>
+    <form class="panel form" method="post" action={here} data-unsaved>
       <h2>{label(item)}</h2>
       <input type="hidden" name="revision" value={revision} />
       {item.stale && <p class="admin-error-summary" role="alert">New source material affects a field you edited. Compare your changes with the source record before saving.</p>}

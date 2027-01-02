@@ -6,18 +6,23 @@
 import CheckIcon from '../../../assets/icons/admin/check.svg?raw';
 import CloseIcon from '../../../assets/icons/admin/close.svg?raw';
 
+import type { CreditPerson, StaffChoice } from '../../../core/people-search';
+import PeoplePicker from './PeoplePicker.svelte';
+
 export interface Cover {
   id: number;
   key: string;
   alt: string;
   caption: string;
   credit: string;
+  creditPersonId?: number | null;
   focalX: number;
   focalY: number;
 }
 
 let {
   host,
+  people,
   headline,
   summary,
   shareTitle = $bindable(),
@@ -25,6 +30,7 @@ let {
   onsaved,
 }: {
   host: string;
+  people: StaffChoice[];
   headline: string;
   summary: string;
   shareTitle: string;
@@ -34,11 +40,16 @@ let {
 
 let dialog: HTMLDialogElement;
 let photo = $state<Cover | null>(null);
+let credit = $state<CreditPerson[]>([]);
 let saving = $state(false);
 let error = $state('');
 
 export function open(cover: Cover) {
   photo = { ...cover };
+  credit =
+    cover.credit || cover.creditPersonId
+      ? [{ id: cover.creditPersonId ?? null, name: cover.credit || 'Former member' }]
+      : [];
   error = '';
   dialog.showModal();
 }
@@ -57,6 +68,8 @@ async function save() {
     error = 'Describe the photo for people who can’t see it.';
     return;
   }
+  photo.credit = credit[0]?.name ?? '';
+  photo.creditPersonId = credit[0]?.id ?? null;
   saving = true;
   error = '';
   try {
@@ -67,6 +80,7 @@ async function save() {
         alt: photo.alt,
         caption: photo.caption,
         credit: photo.credit,
+        creditPersonId: photo.creditPersonId,
         focalX: photo.focalX,
         focalY: photo.focalY,
       }),
@@ -107,10 +121,7 @@ const position = $derived(photo ? `${photo.focalX * 100}% ${photo.focalY * 100}%
             <label for="cover-caption">Caption</label>
             <textarea id="cover-caption" rows="2" maxlength="500" bind:value={photo.caption}></textarea>
           </div>
-          <div class="field">
-            <label for="cover-credit">Photo by</label>
-            <input id="cover-credit" type="text" maxlength="120" bind:value={photo.credit} />
-          </div>
+          <PeoplePicker id="cover-credit" label="Photo by" {people} singleCredit bind:value={credit} />
         </div>
       </div>
       <div class="right">
@@ -136,7 +147,7 @@ const position = $derived(photo ? `${photo.focalX * 100}% ${photo.focalY * 100}%
           </div>
           <div class="field">
             <label for="share-summary">Share summary <span class="count">{(shareSummary || summary).length} / 160</span></label>
-            <textarea id="share-summary" rows="2" maxlength="160" placeholder="Uses the story summary" bind:value={shareSummary}></textarea>
+            <textarea id="share-summary" rows="2" maxlength="160" placeholder="Optional description for shared links" bind:value={shareSummary}></textarea>
           </div>
         </div>
       </div>

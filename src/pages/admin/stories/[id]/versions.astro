@@ -116,13 +116,13 @@ const STATUS = {
               </div>
             )}
             <div class="form-actions">
-              <form method="post">
+              {editor.permissions.includes('publish') && <form method="post">
                 <input type="hidden" name="revision" value={story.revision} />
                 <input type="hidden" name="versionId" value={compare.id} />
                 <button class="btn btn-secondary" type="submit" data-confirm="Put this version’s headline, summary and text back? The current text is kept as a version too.">
                   <RefreshIcon /> Restore the {label} version
                 </button>
-              </form>
+              </form>}
               <a class="btn btn-secondary" href={here}><EditIcon /> Back to editing</a>
             </div>
           </>

@@ -8,18 +8,21 @@
   --ink: var(--fixed-ink);
   --surface: var(--white);
   --on-sunrise: var(--fixed-ink);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%230A0A0A' stroke-width='1.5'/%3E%3C/svg%3E");
   --grid-line: rgb(214 214 211 / 0.13);
   --overlay: rgb(10 10 10 / 0.45);
   --chart-highlight: #fff4b8;
   --revision-highlight: #fff099;
   --grey-50: #fafafa;
   --grey-100: #f3f3f1;
-  --grey-300: #d6d6d3;
+  --silver: #d6d6d3;
+  --grey-300: var(--silver);
   --grey-600: #6b6b68;
   --sunrise: linear-gradient(180deg, #ffe400 0%, #ffc700 100%);
   --yellow: #ffe400;
   --copper: #d08c4e;
-  --red: #d92d20;
+  --danger-fill: #d92d20;
+  --red: var(--danger-fill);
   /* The black a little lifted, for squares and fills that sit on a black band. */
   --ink-raised: #1e1e1c;
   /* Hover fills: black buttons go a step lighter, yellow ones go flat. */
@@ -56,6 +59,41 @@
   --rail-inset: 3px;
   /* The phone grid starts 3px in, lined up with the rails. */
   --grid-x: 3px;
+}
+
+/* Keep printed articles on white paper regardless of the screen preference. */
+@media screen {
+  :root[data-theme="dark"],
+  [data-theme="dark"] ::backdrop {
+    --overlay: rgb(0 0 0 / 0.65);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --surface: #121212;
+    --white: #1c1c1c;
+    --ink: #f5f5f3;
+    --ink-hover: #d6d6d3;
+    --grey-50: #1c1c1c;
+    --grey-100: #252525;
+    --grey-300: #363634;
+    --grey-600: #a3a3a0;
+    --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%23F5F5F3' stroke-width='1.5'/%3E%3C/svg%3E");
+    --grid-line: rgb(245 245 243 / 0.035);
+    --chart-highlight: #493e15;
+    --revision-highlight: #514417;
+    --red: #ff9188;
+    --progress-edge: var(--progress-edge-width) solid var(--fixed-ink);
+  }
+}
+
+/* The text, strokes and buttons on sunrise bands retain their original contrast. */
+.on-sunrise {
+  --ink: var(--on-sunrise);
+  --white: var(--fixed-white);
+  --grey-300: var(--silver);
+  --grey-600: #6b6b68;
+  --ink-hover: #2a2a2a;
+  color: var(--on-sunrise);
 }
 
 @media (min-width: 768px) {
@@ -273,7 +311,7 @@ button:enabled:active {
   object-fit: contain;
 }
 .hero-photo.whole {
-  background: var(--ink);
+  background: var(--fixed-ink);
 }
 .hero-photo.whole img:not(.extension) {
   object-position: center;

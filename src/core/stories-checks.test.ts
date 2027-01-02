@@ -8,7 +8,6 @@ const body = (text: string): Doc => ({
 });
 const ready = {
   title: 'Lakapati holds off Dayea for basketball gold',
-  dek: 'A late run decided it.',
   sectionId: 1,
   slug: 'lakapati-basketball-gold',
   body: body('Lakapati trailed by three.'),
@@ -18,10 +17,11 @@ const ready = {
 };
 
 describe('publishChecks', () => {
-  it('passes a finished story', () => {
+  it('passes a finished story without a separate summary', () => {
     const checks = publishChecks(ready);
     expect(canPublish(checks)).toBe(true);
     expect(checks.every((c) => c.level === 'ok')).toBe(true);
+    expect(checks.map((c) => c.text).join(' ')).not.toMatch(/summary/i);
   });
 
   it('blocks a cover photo without a description, and warns about long headlines', () => {
@@ -59,7 +59,7 @@ describe('publishChecks', () => {
         { type: 'image', attrs: { mediaId: 2, key: 'b.jpg', alt: '', caption: '' } },
       ],
     };
-    const checks = publishChecks({ ...ready, body: withPhotos, dek: null, writers: 0 });
+    const checks = publishChecks({ ...ready, body: withPhotos, writers: 0 });
     expect(checks.find((c) => c.id === 'photo-alt')?.text).toBe(
       '2 photos in the story have no description.',
     );

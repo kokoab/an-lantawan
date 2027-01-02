@@ -1,0 +1,24 @@
+# Newsroom notifications
+
+The installed app starts at `/admin`. Only the signed-in newsroom page registers the worker and links the manifest. Its scope is `/admin`. There is no offline newsroom or fetch handler. The browser stores the push subscription, the sidebar preference and editor-specific saved ticket IDs. The app does not put articles, account details or API responses in Cache Storage. The inbox remains available when push is disconnected.
+
+## Configure an environment
+
+1. Apply the newsroom database migrations using the project's existing migration workflow. Use a disposable local D1 database during development.
+2. Generate a VAPID key pair with a trusted Web Push key generator such as the [web-push CLI](https://github.com/web-push-libs/web-push#command-line). Use the URL-safe, unpadded public and private strings. Keep separate keys per environment. Store both keys in the deployment secret manager. Keep the same pair between releases. Rotating it requires removing and reconnecting each browser.
+3. Supply `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` through local untracked `.dev.vars` or the Worker's secret settings. Use a monitored `mailto:` address for the subject. Only the public key is returned to signed-in browsers. Keep secrets and raw subscriptions out of logs, build variables, issues and screenshots.
+4. The normal Astro build uses `src/newsroom-worker.ts`. It preserves Astro's fetch handler and adds the [Cloudflare cron handler](https://developers.cloudflare.com/workers/configuration/cron-triggers/) from `wrangler.jsonc` every minute. Confirm the generated Worker has the cron trigger, the existing D1 binding and `PUSH_LIMITER`. No public job endpoint or second Worker is needed.
+
+With no valid credentials the cron still generates inbox reminders. It skips outbound delivery. A configured service only sends unread, recent events created after the browser connected. The scheduler reads current assignees and dates on active boards. It skips published, archived, unscheduled and backlog work. For an event date or range, the reminder runs the day before the first day at the project’s configured Manila time (9 AM by default). Older tickets with only a posting timestamp use the staff member’s 1–168 hour lead time, initially 24 hours. The reminder key includes the person, ticket and event date or legacy posting instant. An assignment waiting for delivery within five minutes can include its imminent reminder. Previously delivered inbox entries remain historical records.
+
+Each run claims up to 12 inbox rows, with at most three devices per account and six concurrent outbound requests. An atomic five-minute lease in `pushed_at` prevents overlapping runs from claiming the same event. The temporary `retry:` value includes failed device IDs for partial retries. Completed or suppressed rows get a UTC timestamp. Provider responses 404 and 410 remove expired subscriptions. Retry attempts stop after 24 hours. A stable notification tag and provider topic limit duplicates if a run stops between provider acceptance and recording the result. Provider acceptance does not prove the device displayed an alert.
+
+## Install and verify
+
+- On Android, open the newsroom in Chrome and choose **Install app** or **Add to Home screen** from the browser menu.
+- On iPhone, open the newsroom in Safari, choose **Share**, then **Add to Home Screen**. Launch the installed icon before requesting alerts.
+- In **Inbox → Notification settings**, choose **Enable notifications** and allow the system prompt. If blocked, allow notifications in system or browser settings and choose **Check again**. For testing on an authorized device, choose **Send test**. Confirm the generic notification opens the signed-in inbox. A ticket update opens that ticket, while a grouped assignment opens For you.
+- Turn off push on connected devices to pause delivery. Remove this device before sharing a phone. Remove all devices to revoke subscriptions after losing a device. Signing out still requires authentication when an alert opens. System alerts show no assignment title, note, name or story text.
+- The delivery allowlist accepts FCM, Mozilla and Apple Web Push endpoints. Other providers require explicit review before adding their exact host and capability path. Delivery rejects redirects. Each request is encrypted and authenticated by [webcrypto-web-push](https://github.com/block65/webcrypto-web-push).
+
+Run `npx vitest run src/lib/newsroom-push` for migrated in-memory database tests, throwaway key pairs and intercepted outbound requests. For a local cron smoke test, run the production build with Wrangler's `--local --test-scheduled` flags, a disposable `--persist-to` directory and no VAPID credentials. Invoke `/cdn-cgi/handler/scheduled` on that local instance. Verify real delivery on an authorized Android phone and iPhone before rollout.

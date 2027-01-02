@@ -15,7 +15,6 @@ export interface Check {
 
 export interface CheckableStory {
   title: string;
-  dek: string | null;
   sectionId: number | null;
   slug: string;
   body: Doc;
@@ -77,14 +76,14 @@ export function publishChecks(s: CheckableStory): Check[] {
       fix: 'Shorten',
     });
   }
-  const basics = s.sectionId !== null && Boolean(s.dek?.trim()) && s.writers > 0;
+  const basics = s.sectionId !== null && s.writers > 0;
   checks.push(
     basics
-      ? { id: 'basics', level: 'ok', text: 'Section, summary and byline are set.' }
+      ? { id: 'basics', level: 'ok', text: 'Section and byline are set.' }
       : {
           id: 'basics',
           level: 'warning',
-          text: 'Add a section, a summary and who wrote it, so the story reads well in lists.',
+          text: 'Add a section and an author.',
           fix: 'Add them',
         },
   );

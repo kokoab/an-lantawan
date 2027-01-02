@@ -14,7 +14,7 @@ interface Props {
 const { name, year, day, tally } = Astro.props;
 ---
 
-<section class="band home-tally" aria-labelledby="home-tally-title">
+<section class="band on-sunrise home-tally" aria-labelledby="home-tally-title">
   <div class="head">
     <h2 id="home-tally-title">{name}</h2>
     {day && <p>Day {day.day} of {day.of}</p>}

@@ -285,7 +285,7 @@ export const storyPresence = sqliteTable(
       .references(() => stories.id, { onDelete: 'cascade' }),
     personId: integer('person_id')
       .notNull()
-      .references(() => people.id, { onDelete: 'cascade' }),
+      .references(() => editors.id, { onDelete: 'cascade' }),
     seenAt: timestamp('seen_at'),
   },
   (t) => [primaryKey({ columns: [t.storyId, t.personId] })],

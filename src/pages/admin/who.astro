@@ -4,10 +4,6 @@ import { initials } from '../../core/people';
 import { db } from '../../db/client';
 import { logActivity } from '../../db/queries/activity';
 import { chooseSessionPerson, listEditingPeople } from '../../db/queries/auth';
-/**
- * Everyone signs in with the publication account, then picks their name here. The name goes
- * on the activity log and on anything they change.
- */
 import AdminAuth from '../../layouts/AdminAuth.astro';
 import { editorOf, one, readForm } from '../../lib/admin';
 import { SESSION_COOKIE, setSessionCookie } from '../../lib/auth-cookies';
@@ -46,12 +42,13 @@ if (Astro.request.method === 'POST') {
 
 <AdminAuth title="Who’s editing?" wide>
   <h1>Who’s editing?</h1>
-  <p>Everyone signs in with the publication account, so pick your name. It goes on the activity log and on anything you change.</p>
+  <p>Choose the name to show on the activity log when using the publication account. This doesn’t change your permissions.</p>
   {error && <p class="error" role="alert">{error}</p>}
+  <a class="text-link" href={next}>Continue without changing the name</a>
   <form class="who" method="post">
     {
       people.length === 0 ? (
-        <p>Nobody can edit yet. Ask the developer to mark someone as an editor in Staff.</p>
+        <p>No editing names are available. Ask an editor to add a name in Staff.</p>
       ) : (
         <fieldset>
           <legend class="visually-hidden">Your name</legend>

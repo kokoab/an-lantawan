@@ -1,7 +1,7 @@
 const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
 
 export type IdTokenCheck =
-  | { ok: true; email: string; name: string | null }
+  | { ok: true; email: string; name: string | null; avatarUrl?: string }
   | { ok: false; reason: 'issuer' | 'audience' | 'expired' | 'unverified' };
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
@@ -20,7 +20,14 @@ export function checkIdToken(claims: unknown, clientId: string, now: Date): IdTo
     return { ok: false, reason: 'expired' };
   if (c.email_verified !== true || typeof c.email !== 'string')
     return { ok: false, reason: 'unverified' };
+  const avatar =
+    typeof c.picture === 'string' && c.picture.length <= 2048 ? URL.parse(c.picture) : null;
   return {
+    ...(avatar?.origin === 'https://lh3.googleusercontent.com' &&
+    !avatar.username &&
+    !avatar.password
+      ? { avatarUrl: avatar.href }
+      : {}),
     ok: true,
     email: normalizeEmail(c.email),
     name: typeof c.name === 'string' ? c.name : null,

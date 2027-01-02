@@ -1,6 +1,6 @@
 <script lang="ts">
 /** Choose a photo from the library, or upload one, in a dialog. */
-interface Item {
+export interface Item {
   id: number;
   key: string;
   alt: string;
@@ -8,6 +8,8 @@ interface Item {
   width: number | null;
   height: number | null;
 }
+
+export type UploadResult = { ok: true; item: Item } | { ok: false; error?: string };
 
 let { onpick }: { onpick: (item: Item) => void } = $props();
 
@@ -26,8 +28,8 @@ async function load() {
   error = '';
   try {
     const res = await fetch(`/api/admin/media?kind=image&page=${page}&q=${encodeURIComponent(q)}`);
-    if (res.status === 401) throw new Error('signed out');
-    const data = await res.json();
+    if (!res.ok) throw new Error('Library unavailable');
+    const data = (await res.json()) as { items: Item[]; pages: number };
     items = data.items;
     pages = data.pages;
   } catch {
@@ -58,7 +60,7 @@ async function upload(event: Event) {
   body.append('alt', alt);
   try {
     const res = await fetch('/api/admin/media', { method: 'POST', body });
-    const data = await res.json().catch(() => ({ ok: false }));
+    const data = (await res.json().catch(() => ({ ok: false }))) as UploadResult;
     if (!data.ok) throw new Error(data.error ?? 'The upload didn’t go through. Try again.');
     alt = '';
     pick(data.item);
@@ -71,10 +73,11 @@ async function upload(event: Event) {
 }
 </script>
 
-<dialog bind:this={dialog} class="picker" aria-labelledby="picker-title">
+<svelte:window onbeforeunload={(event)=>{ if(uploading)event.preventDefault(); }}/>
+<dialog bind:this={dialog} oncancel={(event)=>{ if(uploading)event.preventDefault(); }} class="picker" aria-labelledby="picker-title">
   <div class="picker-head">
     <h2 id="picker-title">Choose a photo</h2>
-    <button type="button" class="btn btn-secondary btn-small" onclick={() => dialog.close()}>Close</button>
+    <button type="button" class="btn btn-secondary btn-small" disabled={uploading} onclick={() => dialog.close()}>Close</button>
   </div>
 
   <div class="picker-upload">
@@ -107,7 +110,7 @@ async function upload(event: Event) {
     <ul class="picker-grid">
       {#each items as item (item.id)}
         <li>
-          <button type="button" onclick={() => pick(item)} title={item.alt || item.key}>
+          <button type="button" disabled={uploading} onclick={() => pick(item)} title={item.alt || item.key}>
             <img src={`/media/${item.key}`} alt={item.alt} loading="lazy" />
             <span>{item.alt || 'No description'}</span>
           </button>
@@ -129,7 +132,8 @@ async function upload(event: Event) {
     width: min(960px, calc(100vw - 32px));
     max-height: calc(100vh - 48px);
     padding: 20px;
-    border: 1px solid var(--ink);
+    border: 1px solid var(--nr-line);
+    border-radius: var(--nr-radius);
     background: var(--white);
   }
   .picker::backdrop {
@@ -150,7 +154,8 @@ async function upload(event: Event) {
     gap: 12px;
     margin-bottom: 16px;
     padding: 12px;
-    border: 1px dashed var(--grey-300);
+    border: 1px dashed var(--nr-field-border);
+    border-radius: 6px;
   }
   .picker-search {
     display: flex;
@@ -171,7 +176,8 @@ async function upload(event: Event) {
     gap: 4px;
     width: 100%;
     padding: 6px;
-    border: 1px solid var(--grey-300);
+    border: 1px solid var(--nr-field-border);
+    border-radius: 6px;
     background: var(--white);
     text-align: left;
     cursor: pointer;

@@ -72,7 +72,7 @@ const v = (k: string) => (values[k] ?? '') as string;
 const isImage = file.kind === 'image';
 ---
 
-<Admin title={file.alt || name} section="stories" back={{ label: 'Photos and files', href: '/admin/media' }}>
+<Admin title={file.alt || name} section="stories" back={{ label: 'Media library', href: '/admin/media' }}>
   <a slot="actions" class="btn btn-secondary" href={mediaUrl(file.key)} target="_blank" rel="noopener">
     Open the file
   </a>
@@ -81,7 +81,7 @@ const isImage = file.kind === 'image';
   )}
   {errors.form && <p class="admin-error-summary" role="alert">{errors.form}</p>}
   <div class="columns main-side">
-    <form class="panel form" method="post">
+    <form class="panel form" method="post" data-unsaved>
       {
         isImage ? (
           <div class="focal" data-focal>
@@ -101,7 +101,7 @@ const isImage = file.kind === 'image';
           label="Credit: someone on staff"
           type="select"
           empty="Nobody on staff"
-          options={people.map((p) => ({ value: p.id, label: p.name }))}
+          options={people.map((p) => ({ value: p.id, label: p.name, person: p }))}
           value={v('creditPersonId')}
           error={errors.creditPersonId}
         />
@@ -159,22 +159,22 @@ const isImage = file.kind === 'image';
             <ul class="uses small">
               {usage.stories.map((s) => (
                 <li>
-                  Story: <a href={`/admin/stories/${s.id}`}>{s.title}</a>
+                  Story: {editor.permissions.includes('stories') ? <a href={`/admin/stories/${s.id}`}>{s.title}</a> : 'Restricted'}
                 </li>
               ))}
               {usage.issues.map((s) => (
                 <li>
-                  Print issue: <a href={`/admin/print/${s.id}`}>{s.title}</a>
+                  Print issue: {editor.permissions.includes('print') ? <a href={`/admin/print/${s.id}`}>{s.title}</a> : 'Restricted'}
                 </li>
               ))}
               {usage.people.map((s) => (
                 <li>
-                  Photo of <a href={`/admin/staff/${s.id}`}>{s.name}</a>
+                  Photo of {editor.permissions.includes('website') ? <a href={`/admin/staff/${s.id}`}>{s.name}</a> : 'Restricted'}
                 </li>
               ))}
               {usage.tribus.map((s) => (
                 <li>
-                  Logo of <a href="/admin/sportsfest/tribus">{s.name}</a>
+                  Logo of {editor.permissions.includes('sportsfest') ? <a href="/admin/sportsfest/tribus">{s.name}</a> : 'Restricted'}
                 </li>
               ))}
             </ul>

@@ -27,7 +27,7 @@ function copyPdfAssets() {
 const BUILD_ID = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`;
 
 // These run before first paint. Authorize exactly the source each component embeds.
-const scriptHashes = ['opening.js', 'story-sections.js'].map((file) => {
+const scriptHashes = ['opening.js', 'story-sections.js', 'theme.js'].map((file) => {
   const script = readFileSync(new URL(`./src/scripts/${file}`, import.meta.url));
   return `sha256-${createHash('sha256').update(script).digest('base64')}`;
 });
@@ -35,6 +35,8 @@ const scriptHashes = ['opening.js', 'story-sections.js'].map((file) => {
 export default defineConfig({
   site: 'https://anlantawan.com',
   output: 'server',
+  // Publishing tools share an authenticated shell. Their scoped CSS must load under the original CSP.
+  build: { inlineStylesheets: 'never' },
   adapter: cloudflare({ imageService: 'compile' }),
   integrations: [
     svelte(),
@@ -53,7 +55,7 @@ export default defineConfig({
     csp: {
       directives: [
         "default-src 'self'",
-        "img-src 'self' data:",
+        "img-src 'self' data: https://lh3.googleusercontent.com",
         "font-src 'self' https://fonts.gstatic.com",
         "connect-src 'self'",
         "frame-src 'self' https://challenges.cloudflare.com https://www.youtube-nocookie.com https://drive.google.com",

@@ -5,6 +5,7 @@
  * publish” first. Everything is checked again on the server.
  */
 
+import type { JSONContent } from '@tiptap/core';
 import { onDestroy, onMount, untrack } from 'svelte';
 import EyeIcon from '../../../assets/icons/admin/eye.svg?raw';
 import PinIcon from '../../../assets/icons/admin/pin.svg?raw';
@@ -14,15 +15,19 @@ import UploadIcon from '../../../assets/icons/admin/upload.svg?raw';
 import { sameKey } from '../../../core/people-search';
 import { slugify } from '../../../core/slug';
 import { CREDIT_ROLES, isLive } from '../../../core/stories';
+import type { Check } from '../../../core/stories-checks';
 import type { EditorChoices, EditorStory } from '../../../lib/story-editor-props';
-import BlockList, { type Item } from './BlockList.svelte';
+import type { Saved } from '../../../lib/story-save';
+import Select from '../../newsroom/Select.svelte';
+import BlockList from './BlockList.svelte';
 import CoverDialog, { type Cover } from './CoverDialog.svelte';
-import MediaPicker from './MediaPicker.svelte';
+import MediaPicker, { type UploadResult } from './MediaPicker.svelte';
 import PeoplePicker from './PeoplePicker.svelte';
 import PublishDialog from './PublishDialog.svelte';
 import ScheduleDialog from './ScheduleDialog.svelte';
 
 type Story = EditorStory;
+type SaveResponse = Saved & { by?: string; status?: Story['status'] };
 
 let {
   story,
@@ -31,13 +36,19 @@ let {
   events,
   host,
   me,
+  canPin,
+  canPublish,
+  canUseMedia,
 }: {
   story: Story;
   sections: EditorChoices['sections'];
   people: EditorChoices['people'];
   events: EditorChoices['events'];
   host: string;
-  me: string | null;
+  me: string;
+  canPin: boolean;
+  canPublish: boolean;
+  canUseMedia: boolean;
 } = $props();
 
 const KINDS = [
@@ -51,13 +62,22 @@ const KINDS = [
   ['letter', 'Letter'],
 ];
 
+const sectionOptions = $derived(
+  sections
+    .filter((x) => x.parentId === null)
+    .flatMap((top) => [
+      { value: top.id, label: top.name },
+      ...sections
+        .filter((x) => x.parentId === top.id)
+        .map((sub) => ({ value: sub.id, label: `${top.name}: ${sub.name}` })),
+    ]),
+);
+const kindOptions = KINDS.map(([value, label]) => ({ value, label }));
+
 // The story being edited. Everything below reads and writes this.
 let s = $state<Story>(JSON.parse(JSON.stringify(story)));
-let items = $state<Item[]>(
-  (story.body.content.length ? story.body.content : [{ type: 'paragraph' }]).map((node, i) => ({
-    key: i + 1,
-    node: node as Item['node'],
-  })),
+let body = $state.raw<JSONContent>(
+  story.body.content.length ? story.body : { type: 'doc', content: [{ type: 'paragraph' }] },
 );
 // A draft's link follows its headline until someone types a link of their own.
 let slugAuto = $state(
@@ -72,7 +92,7 @@ let credits = $state({
   editor: [...story.credits.editor],
 });
 let staff = $state([...people]);
-let pickers: Array<PeoplePicker | undefined> = [];
+
 let tagText = $state(story.tags.join(', '));
 
 let saveState = $state<'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict'>(
@@ -103,7 +123,7 @@ let scheduleDialog: ScheduleDialog;
 let publishDialog: PublishDialog;
 let blockList: BlockList;
 let headlineEl: HTMLTextAreaElement;
-let fileInput: HTMLInputElement;
+let fileInput = $state<HTMLInputElement>();
 let pickerTarget: 'cover' | number = 'cover';
 
 let now = $state(Date.now());
@@ -177,7 +197,7 @@ function fields() {
     slugAuto,
     dek: s.dek,
     credits,
-    body: { type: 'doc', content: items.map((i) => i.node) },
+    body,
     coverId: s.cover?.id ?? null,
     cartoonOnTop: s.cartoonOnTop,
     writerPhoto: s.writerPhoto,
@@ -239,10 +259,6 @@ async function save(intent: 'autosave' | 'save', overwrite = false): Promise<boo
   if (saveState === 'saving' || transitioning || (conflict && !overwrite)) return false;
   if (intent === 'autosave' && !autosaves) return false;
   if (timer) clearTimeout(timer);
-  if (intent === 'save' && pickers.some((p) => p && !p.flush())) {
-    errors.credits = 'Several people have that name. Choose the right person from Staff.';
-    return false;
-  }
   const current = JSON.stringify(fields());
   if (current === acknowledged && !overwrite && !pendingCreate) return !!s.id;
   const snapshot: ReturnType<typeof fields> = JSON.parse(pendingCreate ?? current);
@@ -259,15 +275,15 @@ async function save(intent: 'autosave' | 'save', overwrite = false): Promise<boo
         intent,
         revision,
         creationKey: first ? creationKey : null,
-        pinned: snapshot.pinned === savedPinned ? null : snapshot.pinned,
+        pinned: !canPin || snapshot.pinned === savedPinned ? null : snapshot.pinned,
       }),
     });
-    const data = await res.json();
-    if (res.status === 409) {
+    const data = (await res.json()) as SaveResponse;
+    if (!data.ok && res.status === 409) {
       showConflict(data);
       return false;
     }
-    if (res.status === 422) {
+    if (!data.ok && res.status === 422) {
       pendingCreate = null;
       errors = data.errors ?? {};
       saveState = conflict ? 'conflict' : 'dirty';
@@ -302,7 +318,7 @@ async function save(intent: 'autosave' | 'save', overwrite = false): Promise<boo
     saveState = latest ? 'saved' : 'dirty';
     if (!latest) scheduleSave(1200);
     if (first) history.replaceState(null, '', `/admin/stories/${data.id}`);
-    return latest && !pickers.some((p) => p?.hasPending());
+    return latest;
   } catch {
     saveState = conflict ? 'conflict' : 'error';
     scheduleSave(8000);
@@ -316,7 +332,7 @@ async function ping() {
   if (!s.id) return;
   try {
     const res = await fetch(`/api/admin/stories/${s.id}/presence`, { method: 'POST' });
-    const data = await res.json();
+    const data = (await res.json()) as { others?: typeof others };
     others = data.others ?? [];
   } catch {
     // Presence is a courtesy; failing quietly is fine.
@@ -324,8 +340,7 @@ async function ping() {
 }
 
 function beforeUnload(event: BeforeUnloadEvent) {
-  if ((saveState !== 'idle' && saveState !== 'saved') || pickers.some((p) => p?.hasPending()))
-    event.preventDefault();
+  if (uploading || (saveState !== 'idle' && saveState !== 'saved')) event.preventDefault();
 }
 
 onMount(() => {
@@ -365,7 +380,7 @@ async function startPublish() {
   transitioning = true;
   try {
     const res = await fetch(`/api/admin/stories/${s.id}/publish`);
-    const data = await res.json();
+    const data = (await res.json()) as { ok: boolean; revision: number; checks: Check[] };
     if (!res.ok || !data.ok) throw new Error('Check failed');
     if (data.revision !== s.revision) showConflict({});
     else publishDialog.open(data.checks);
@@ -385,7 +400,12 @@ async function publish() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ at, revision: s.revision }),
     });
-    const data = await res.json();
+    const data = (await res.json()) as {
+      ok: boolean;
+      status?: string;
+      conflict?: typeof conflict;
+      checks?: Check[];
+    };
     publishDialog.close();
     if (res.status === 409) showConflict(data);
     else if (res.ok && data.ok)
@@ -421,13 +441,17 @@ async function setState(intent: 'unpublish' | 'archive' | 'restore') {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ intent, revision: s.revision }),
     });
-    const data = await res.json();
+    const data = (await res.json()) as {
+      ok: boolean;
+      revision: number;
+      conflict?: typeof conflict;
+    };
     if (res.status === 409) {
       showConflict(data);
       return;
     }
     if (!res.ok || !data.ok) throw new Error('Status change failed');
-    if (intent !== 'archive' && (saveState !== 'saved' || pickers.some((p) => p?.hasPending()))) {
+    if (intent !== 'archive' && saveState !== 'saved') {
       s.status = 'draft';
       s.revision = data.revision;
       schedule = 'now';
@@ -445,7 +469,7 @@ async function setState(intent: 'unpublish' | 'archive' | 'restore') {
 function fix(id: string) {
   if (id === 'alt' && s.cover) coverDialog.open(s.cover);
   else if (id === 'title' || id === 'long-title') headlineEl.focus();
-  else if (id === 'basics') document.getElementById('summary')?.focus();
+  else if (id === 'basics') document.getElementById('credit-author')?.focus();
   else document.querySelector<HTMLElement>('.blocks .rt, .blocks input, .blocks textarea')?.focus();
 }
 
@@ -458,9 +482,9 @@ async function upload(file: File) {
   body.append('file', file);
   try {
     const res = await fetch('/api/admin/media', { method: 'POST', body });
-    const data = await res.json();
+    const data = (await res.json()) as UploadResult;
     if (!data.ok) throw new Error(data.error);
-    return data.item as { id: number; key: string; alt: string; caption: string };
+    return data.item;
   } catch (e) {
     notice = e instanceof Error && e.message ? e.message : 'The photo didn’t upload. Try again.';
     return null;
@@ -469,15 +493,17 @@ async function upload(file: File) {
   }
 }
 
-function setCover(item: { id: number; key: string; alt: string; caption: string }) {
+function setCover(item: Photo) {
   const cover: Cover = {
     id: item.id,
     key: item.key,
     alt: item.alt,
     caption: item.caption,
-    credit: '',
-    focalX: 0.5,
-    focalY: 0.5,
+    credit:
+      staff.find((person) => person.id === item.creditPersonId)?.name ?? item.creditText ?? '',
+    creditPersonId: item.creditPersonId ?? null,
+    focalX: item.focalX ?? 0.5,
+    focalY: item.focalY ?? 0.5,
   };
   s.cover = cover;
   coverDialog.open(cover);
@@ -492,15 +518,41 @@ async function chooseCoverFile(event: Event) {
   if (item) setCover(item);
 }
 
-function picked(item: { id: number; key: string; alt: string; caption: string }) {
+type Photo = {
+  id: number;
+  key: string;
+  alt: string;
+  caption: string;
+  creditPersonId?: number | null;
+  creditText?: string | null;
+  focalX?: number;
+  focalY?: number;
+};
+
+function insertPhoto(index: number, item: Photo) {
+  return blockList.addPhoto(index, {
+    mediaId: item.id,
+    key: item.key,
+    alt: item.alt,
+    caption: item.caption,
+  });
+}
+
+async function addImages(after: number, files: File[]) {
+  if (uploading) {
+    notice = 'Wait for the current upload to finish, then try again.';
+    return;
+  }
+  for (const file of files) {
+    const image = await upload(file);
+    if (!image) break;
+    after = insertPhoto(after, image);
+  }
+}
+
+function picked(item: Photo) {
   if (pickerTarget === 'cover') setCover(item);
-  else
-    blockList.add('image', pickerTarget, {
-      mediaId: item.id,
-      key: item.key,
-      alt: item.alt,
-      caption: item.caption,
-    });
+  else insertPhoto(pickerTarget, item);
 }
 </script>
 
@@ -513,11 +565,12 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
     </div>
     <div class="admin-actions">
       {#if s.id}
+        <a class="nr-button quiet" href={`/admin/stories/${s.id}/versions`}>Earlier versions</a>
         <a class="btn btn-secondary" href={`/admin/stories/${s.id}/preview`} target="_blank" rel="noopener">{@html EyeIcon} Preview</a>
       {:else}
         <button class="btn btn-secondary" type="button" disabled>{@html EyeIcon} Preview</button>
       {/if}
-      <button class="btn btn-sunrise" type="button" onclick={startPublish} disabled={!s.title.trim() || saveState === 'saving' || !!conflict || uploading || s.status === 'archived'}>{@html SendIcon} {action}</button>
+      {#if canPublish}<button class="btn btn-sunrise" type="button" onclick={startPublish} disabled={!s.title.trim() || saveState === 'saving' || !!conflict || uploading || s.status === 'archived'}>{@html SendIcon} {action}</button>{/if}
     </div>
   </header>
 
@@ -547,68 +600,39 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
 
   <div class="columns main-narrow">
     <div class="panel main">
-      <div class="field section-field">
-        <label for="section">Section</label>
-        <select id="section" bind:value={s.sectionId}>
-          {#each sections.filter((x) => x.parentId === null) as top}
-            <option value={top.id}>{top.name}</option>
-            {#each sections.filter((x) => x.parentId === top.id) as sub}
-              <option value={sub.id}>{top.name}: {sub.name}</option>
-            {/each}
-          {/each}
-        </select>
+      <div class="row two">
+        <Select label="Section" options={sectionOptions} bind:value={s.sectionId} searchable={sectionOptions.length > 8} />
+        <Select label="Kind" options={kindOptions} bind:value={s.kind} searchable={false} />
       </div>
       <div class="field">
         <label for="headline">Headline</label>
         <textarea id="headline" class="headline" rows="1" maxlength="200" placeholder="Write a headline" bind:value={s.title} bind:this={headlineEl} oninput={(e) => { autoGrow(); if (slugAuto && autosaves) s.slug = slugify(e.currentTarget.value); }}></textarea>
         {#if errors.title}<p class="field-error">{errors.title}</p>{/if}
       </div>
-      <div class="field">
-        <label for="summary">Summary</label>
-        <textarea id="summary" rows="2" maxlength="400" placeholder={s.kind === 'letter' ? 'The signature, like Anonymous, second year' : 'One or two sentences that say what the story is about.'} bind:value={s.dek}></textarea>
-      </div>
+      {#if s.kind === 'letter'}
+        <div class="field">
+          <label for="signature">Signature</label>
+          <input id="signature" type="text" maxlength="400" placeholder="Anonymous, second year" bind:value={s.dek} />
+        </div>
+      {/if}
       <div class="credits">
-        <div class="field">
-          <label for="credit-words">{isOpinion && s.cartoonOnTop ? 'Cartoon' : 'Words'}</label>
-          {#if isOpinion && s.cartoonOnTop}
-            <PeoplePicker bind:this={pickers[0]} id="credit-words" people={staff} bind:value={credits.artist} />
-          {:else}
-            <PeoplePicker bind:this={pickers[0]} id="credit-words" people={staff} bind:value={credits.writer} />
-          {/if}
-        </div>
-        <div class="field">
-          <label for="credit-photos">Photos</label>
-          <PeoplePicker bind:this={pickers[1]} id="credit-photos" people={staff} bind:value={credits.photographer} />
-        </div>
-        {#if !(isOpinion && s.cartoonOnTop)}
-          <div class="field">
-            <label for="credit-layout">Layout</label>
-            <PeoplePicker bind:this={pickers[2]} id="credit-layout" people={staff} bind:value={credits.artist} />
-          </div>
-        {:else}
-          <div class="field">
-            <label for="credit-words2">Words</label>
-            <PeoplePicker bind:this={pickers[2]} id="credit-words2" people={staff} bind:value={credits.writer} />
-          </div>
-        {/if}
-        <div class="field">
-          <label for="credit-editor">Editing</label>
-          <PeoplePicker bind:this={pickers[3]} id="credit-editor" people={staff} bind:value={credits.editor} />
-        </div>
+        <PeoplePicker label="Author" id="credit-author" people={staff} bind:value={credits.writer} />
+        <PeoplePicker label="Photos" id="credit-photos" people={staff} bind:value={credits.photographer} />
+        <PeoplePicker label={isOpinion && s.cartoonOnTop ? 'Cartoon' : 'Layout'} id="credit-layout" people={staff} bind:value={credits.artist} />
       </div>
       {#if errors.credits}<p class="field-error" role="alert">{errors.credits}</p>{/if}
-      <p class="hint">Pick from Staff. New names are added to Staff.</p>
       <hr />
       <div class="field">
         <span class="label">Body</span>
         {#if errors.body}<p class="field-error">{errors.body}</p>{/if}
         <BlockList
           bind:this={blockList}
-          bind:items
-          onaddphoto={(at) => {
+          bind:body
+          onimages={canUseMedia ? addImages : undefined}
+          onaddphoto={canUseMedia ? (at) => {
             pickerTarget = at;
             picker.open();
-          }}
+          } : undefined}
         />
       </div>
     </div>
@@ -628,6 +652,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
         </section>
       {/if}
 
+      {#if canUseMedia}
       <section class="panel">
         <h2>{isOpinion && s.cartoonOnTop ? 'Cartoon' : 'Cover photo'}</h2>
         {#if errors.coverId}<p class="field-error" role="alert">{errors.coverId}</p>{/if}
@@ -637,41 +662,45 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
           </button>
           {#if !s.cover.alt}<p class="field-error">Needs a description. Click the photo to add it.</p>{/if}
           <div class="form-actions">
-            <button type="button" class="btn btn-secondary" onclick={() => fileInput.click()} disabled={uploading}>{@html UploadIcon} Replace</button>
+            <button type="button" class="btn btn-secondary" onclick={() => fileInput?.click()} disabled={uploading}>{@html UploadIcon} Replace</button>
             <button type="button" class="btn btn-danger" onclick={() => (s.cover = null)}>{@html TrashIcon} Remove</button>
           </div>
         {:else}
-          <button type="button" class="cover empty" onclick={() => fileInput.click()} aria-label="Upload a cover photo"></button>
+          <button type="button" class="cover empty" onclick={() => fileInput?.click()} aria-label="Upload a cover photo"></button>
           <div class="form-actions">
-            <button type="button" class="btn btn-secondary" onclick={() => fileInput.click()} disabled={uploading}>{@html UploadIcon} {uploading ? 'Uploading…' : 'Upload a photo'}</button>
+            <button type="button" class="btn btn-secondary" onclick={() => fileInput?.click()} disabled={uploading}>{@html UploadIcon} {uploading ? 'Uploading…' : 'Upload a photo'}</button>
           </div>
         {/if}
         <button type="button" class="link-button" onclick={() => { pickerTarget = 'cover'; picker.open(); }}>Choose from the library</button>
         <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="visually-hidden" bind:this={fileInput} onchange={chooseCoverFile} tabindex="-1" />
       </section>
 
+      {:else if s.cover}
+        <section class="panel"><h2>Cover photo</h2><img src={`/media/${s.cover.key}`} alt={s.cover.alt} /></section>
+      {/if}
       <section class="panel">
         <h2>Details</h2>
+        {#if canPublish}
         <div class="field">
-          <label for="publish-date">Publish date</label>
-          <select
-            id="publish-date"
-            value={schedule}
-            onchange={(e) => {
-              const v = e.currentTarget.value as 'now' | 'later' | 'keep';
+          <Select label="Publish date" value={schedule} searchable={false} picker
+            options={[
+              s.status === 'draft' || s.status === 'archived' || !s.publishedAt
+                ? { value: 'now', label: 'Now, when I press Publish' }
+                : { value: 'keep', label: (live ? 'Published ' : 'Scheduled ') + longDate(s.publishedAt) },
+              { value: 'later', label: scheduledFor && schedule === 'later'
+                ? 'Goes live ' + longDate(Date.parse(scheduledFor))
+                : live ? 'Change the date…' : 'Schedule for later…' },
+            ]}
+            onchange={(v) => {
               if (v === 'later') scheduleDialog.open(scheduledFor ? new Date(scheduledFor) : null);
-              else schedule = v;
-              e.currentTarget.value = schedule;
+              else if (v === 'now' || v === 'keep') schedule = v;
             }}
-          >
-            {#if s.status === 'draft' || s.status === 'archived'}<option value="now">Now, when I press Publish</option>{/if}
-            {#if s.status !== 'draft' && s.status !== 'archived' && s.publishedAt}<option value="keep">{live ? 'Published' : 'Scheduled'} {longDate(s.publishedAt)}</option>{/if}
-            {#if scheduledFor && schedule === 'later'}<option value="later">Goes live {longDate(Date.parse(scheduledFor))}</option>{:else}<option value="later">{live ? 'Change the date…' : 'Schedule for later…'}</option>{/if}
-          </select>
+          />
           {#if s.status === 'scheduled' || live}
             <button type="button" class="link-button" onclick={() => setState('unpublish')}>Move to drafts</button>
           {/if}
         </div>
+        {/if}
         <div class="field">
           <label for="link">Link</label>
           <div class="link">
@@ -697,12 +726,6 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
             {/each}
           </fieldset>
         {/if}
-        <div class="field">
-          <label for="kind">Kind</label>
-          <select id="kind" bind:value={s.kind}>
-            {#each KINDS as [value, label]}<option {value}>{label}</option>{/each}
-          </select>
-        </div>
         {#if s.kind === 'video'}
           <div class="field">
             <label for="video">Video link</label>
@@ -710,13 +733,11 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
             {#if errors.videoUrl}<p class="field-error">{errors.videoUrl}</p>{/if}
           </div>
         {/if}
-        {#if s.id}
-          <a class="text-link" href={`/admin/stories/${s.id}/versions`}>Earlier versions</a>
-        {/if}
       </section>
 
-      <section class="panel">
+      {#if canPin || canPublish}<section class="panel">
         <h2>Placement</h2>
+        {#if canPin}
         <button type="button" class="pin" aria-pressed={s.pinned} onclick={() => (s.pinned = !s.pinned)}>
           <span class="pin-box">{@html PinIcon}</span>
           <span class="switch-text">
@@ -724,11 +745,12 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
             <span>Puts this story first on the homepage. Pinning it unpins the story that’s there now.</span>
           </span>
         </button>
+        {/if}
         <p class="hint foot">Latest, the section page and the Sportsfest page (for stories tagged Sportsfest) update on their own when you publish.</p>
-        {#if s.id && s.status !== 'archived'}
+        {#if canPublish && s.id && s.status !== 'archived'}
           <button type="button" class="link-button danger" onclick={() => setState('archive')}>Archive this story</button>
         {/if}
-      </section>
+      </section>{/if}
     </div>
   </div>
 </div>
@@ -736,6 +758,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
 <MediaPicker bind:this={picker} onpick={picked} />
 <CoverDialog
   bind:this={coverDialog}
+  people={staff}
   {host}
   headline={s.title}
   summary={s.dek}
@@ -775,12 +798,14 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
     padding: 12px 16px;
     border: 1px solid var(--ink);
     background: var(--sunrise);
+    color: var(--on-sunrise);
     font-size: 14px;
   }
   .banner span:nth-child(2) {
     flex: 1;
   }
   .banner.grey {
+    color: var(--ink);
     background: var(--grey-100);
     border-color: var(--grey-300);
   }
@@ -803,11 +828,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
   .main {
     gap: 20px;
   }
-  .section-field {
-    max-width: 190px;
-  }
-  .admin textarea.headline,
-  .headline {
+  :global(.admin) textarea.headline {
     min-height: 0;
     overflow: hidden;
     resize: none;
@@ -839,6 +860,8 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
     gap: 14px;
   }
   .cover {
+    border-radius: 6px;
+    overflow: hidden;
     display: block;
     width: 100%;
     padding: 0;
@@ -858,9 +881,11 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
     background: var(--white);
   }
   .link {
+    min-height: 42px;
     display: flex;
     align-items: stretch;
-    border: 1px solid var(--grey-300);
+    border: 1px solid var(--nr-field-border);
+    border-radius: 6px;
   }
   .link span {
     display: flex;
@@ -870,7 +895,11 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
     color: var(--grey-600);
     white-space: nowrap;
   }
-  .admin .link input {
+  .link:focus-within {
+    border-color: var(--nr-field-focus);
+  }
+  :global(.admin) .link input {
+    min-height: 40px;
     border: 0;
     padding-left: 2px;
   }
@@ -888,6 +917,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
     cursor: pointer;
   }
   .pin-box {
+    border-radius: 6px;
     display: grid;
     place-items: center;
     flex: none;
@@ -898,6 +928,7 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
   .pin[aria-pressed='true'] .pin-box {
     border-color: var(--ink);
     background: var(--sunrise);
+    color: var(--on-sunrise);
   }
   .foot {
     padding-top: 12px;
@@ -905,12 +936,12 @@ function picked(item: { id: number; key: string; alt: string; caption: string })
   }
   @media (min-width: 768px) {
     .credits {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
   @media (min-width: 1024px) {
     .main {
-      padding: 36px;
+      padding: 24px;
     }
   }
 </style>

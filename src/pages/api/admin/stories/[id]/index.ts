@@ -12,9 +12,11 @@ export const PUT: APIRoute = async (context) => {
   const id = idParam(context.params.id);
   const story = id ? await getStoryForEdit(db, id) : null;
   if (!story) return reply({ ok: false, error: 'gone' }, 404);
+  if (story.status !== 'draft' && !editor.permissions.includes('publish'))
+    return reply({ ok: false, error: 'forbidden' }, 403);
   const input = await readJson(context.request, storyPayload);
   if (!input.ok) return input.response;
   const saved = await saveStoryPayload(db, input.data, editor, story);
-  if (saved.ok) return reply({ ...saved, by: editor.person?.name ?? null });
+  if (saved.ok) return reply({ ...saved, by: editor.person?.name ?? editor.name });
   return reply(saved, saved.conflict ? 409 : 422);
 };
