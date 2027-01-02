@@ -25,14 +25,19 @@ const metadata = z.object({
   size: z.string().regex(/^\d+$/).optional(),
   capabilities: z.object({ canDownload: z.boolean() }).optional(),
 });
+const identity = z.object({ id: driveId, trashed: z.boolean() });
+const candidate = metadata.extend({
+  appProperties: z.object({ newsroomKey: z.string().optional() }).optional(),
+});
 type Item = z.infer<typeof metadata>;
 type Upload = Awaited<ReturnType<typeof workingFile>>;
 const fields = 'id,mimeType,parents,trashed,appProperties,size,capabilities(canDownload)';
 const api = 'https://www.googleapis.com/drive/v3/files';
 const unavailable =
   'Drive couldn’t complete this request. Check the connection and folder access, then retry.';
+export class DriveItemUnavailable extends NewsroomError {}
 export const invalidDrive = () =>
-  new NewsroomError(
+  new DriveItemUnavailable(
     'This file or folder changed. Check the ticket’s Drive folder and upload the approved file again.',
     409,
   );
@@ -72,15 +77,63 @@ export async function connectDrive(db: Db) {
   const { access_token } = await readService(auth, z.object({ access_token: secret }), unavailable);
   const authorization = `Bearer ${access_token}`;
   const get = (url: string) => external(url, unavailable, { headers: { authorization } });
-  const item = async (id: string) => {
-    const result = await readService(
-      await get(`${api}/${id}?supportsAllDrives=true&fields=${fields}`),
-      metadata,
+  async function lookup(id: string) {
+    const response = await external(
+      `${api}/${id}?supportsAllDrives=true&fields=${fields}`,
       unavailable,
+      { headers: { authorization } },
+      invalidDrive,
     );
-    if (result.id !== id) throw invalidDrive();
-    return result;
-  };
+    const raw: unknown = await response.json().catch(() => null);
+    const info = identity.safeParse(raw);
+    if (!info.success || info.data.id !== id) throw new NewsroomError(unavailable, 502);
+    if (info.data.trashed) throw invalidDrive();
+    return raw;
+  }
+  async function item(id: string) {
+    const result = metadata.safeParse(await lookup(id));
+    if (!result.success) throw invalidDrive();
+    return result.data;
+  }
+  async function document(url: string, parent: string, ticketId: number) {
+    const match = /^https:\/\/docs\.google\.com\/document\/d\/([\w-]{1,200})\/edit$/.exec(url);
+    if (!match) throw invalidDrive();
+    return checked(await item(match[1]), parent, `doc-${ticketId}`, docMime).id;
+  }
+  // A pasted URL is never fetched. Only inspect an accessible Google item in
+  // the expected publication folder. Never take over another ticket's item.
+  async function link(id: string, parent: string, key: string, mime: string) {
+    const result = candidate.safeParse(await lookup(id));
+    if (
+      !result.success ||
+      result.data.parents.length !== 1 ||
+      result.data.parents[0] !== parent ||
+      result.data.mimeType !== mime ||
+      (result.data.appProperties?.newsroomKey !== undefined &&
+        result.data.appProperties.newsroomKey !== key)
+    )
+      throw new NewsroomError(
+        'Choose an available item of the right type in the expected Drive folder.',
+      );
+    if (result.data.appProperties?.newsroomKey === key) return id;
+    const updated = await external(
+      `${api}/${id}?supportsAllDrives=true&fields=${fields}`,
+      unavailable,
+      {
+        method: 'PATCH',
+        headers: { authorization, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appProperties: { newsroomKey: key } }),
+      },
+    );
+    const saved = await readService(updated, metadata, unavailable);
+    if (saved.id !== id) throw invalidDrive();
+    return checked(saved, parent, key, mime).id;
+  }
+  async function publicationFolder() {
+    const result = z.object({ mimeType: z.literal(folderMime) }).safeParse(await lookup(root));
+    if (!result.success) throw invalidDrive();
+    return root;
+  }
   // appProperties let a retry recover an external write even if D1 never received its ID.
   async function ensure(
     parent: string,
@@ -221,5 +274,5 @@ export async function connectDrive(db: Db) {
     if (offset !== size || (await digest(bytes)) !== hash) throw invalidDrive();
     return { bytes, mime: file.mimeType };
   }
-  return { folder, eventFolder, ensure, download };
+  return { folder, eventFolder, document, publicationFolder, link, ensure, download };
 }

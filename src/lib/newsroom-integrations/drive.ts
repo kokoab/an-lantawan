@@ -15,6 +15,7 @@ import { visibleAttachment } from '../../db/queries/admin/newsroom-read';
 import type { SignedInEditor } from '../../db/queries/auth';
 import { newsroomFiles as files } from '../../db/schema';
 import { canAccessDrive, canEditTicketFiles } from './access';
+import { savedDocument } from './drive-recovery';
 import { maxWorkingFile, workingFile } from './files';
 import { connectDrive, docMime, invalidDrive } from './google';
 import { checkLength, queryId } from './http';
@@ -112,6 +113,10 @@ export async function storeDriveItem(
   const folderUrl = folderUrlFor(folder);
   if (!ticket.driveFolderUrl) await setDriveFolder(db, editor, id, folderUrl);
   if (action === 'folder') return folderUrl;
+  if (action === 'document') {
+    const existing = await savedDocument(db, id);
+    if (existing) return existing.url;
+  }
   const name = upload?.name ?? ticket.title.slice(0, 250);
   const item = await drive.ensure(
     folder,

@@ -604,7 +604,7 @@ function download() {
     </section>
   {/if}
   {#if editingEvent!==undefined && data.permissions.includes('tickets')}
-    <EventEditor {data} projectId={project.id} {mutate} event={editingEvent??undefined} onsave={id=>{
+    <EventEditor {data} {refresh} projectId={project.id} {mutate} event={editingEvent??undefined} onsave={id=>{
       if (editingEvent) editingEvent=undefined;
       else void addEvent(id);
     }} onclose={()=>editingEvent=undefined}/>

@@ -39,7 +39,12 @@ export function checkLength(request: Request, max: number) {
     throw new NewsroomError('Check the file or request size and try again.', 413);
 }
 
-export async function external(url: URL | string, message: string, init: RequestInit = {}) {
+export async function external(
+  url: URL | string,
+  message: string,
+  init: RequestInit = {},
+  missing?: () => NewsroomError,
+) {
   const response = await fetch(url, {
     ...init,
     redirect: 'error',
@@ -47,6 +52,7 @@ export async function external(url: URL | string, message: string, init: Request
   }).catch(() => null);
   if (!response?.ok) {
     await response?.body?.cancel().catch(() => undefined);
+    if (response?.status === 404 && missing) throw missing();
     throw new NewsroomError(message, 502);
   }
   return response;

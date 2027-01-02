@@ -571,6 +571,52 @@ export async function setDriveFolder(db: Db, editor: SignedInEditor, id: number,
     'created a Drive folder.',
   );
 }
+/** Commit the verified replacement against the revision checked before calling Google. */
+export async function recoverTicketDriveItem(
+  db: Db,
+  editor: SignedInEditor,
+  ticket: Row,
+  url: string,
+  documentId?: number,
+) {
+  requireFileEdit(ticket, editor);
+  const extra: Query[] = [];
+  if (documentId) {
+    const [duplicate] = await db
+      .select({ id: files.id })
+      .from(files)
+      .where(and(eq(files.ticketId, ticket.id), eq(files.url, url)))
+      .limit(1);
+    if (duplicate) throw new NewsroomError('This link is already attached to the ticket.', 409);
+    extra.push(
+      db
+        .update(files)
+        .set({ url, personId: editor.id, at: new Date().toISOString() })
+        .where(
+          and(
+            eq(files.ticketId, ticket.id),
+            eq(files.id, documentId),
+            eq(files.kind, 'drive-document'),
+          ),
+        ),
+    );
+  }
+  return recordChange(
+    db,
+    editor,
+    ticket,
+    {
+      ...(!documentId ? { driveFolderUrl: url } : {}),
+      version: ticket.version + 1,
+      checks: [],
+    },
+    'file',
+    documentId ? 'updated the Google Doc link.' : 'updated the Drive folder link.',
+    [],
+    extra,
+  );
+}
+
 export async function setWebsiteStory(
   db: Db,
   editor: SignedInEditor,

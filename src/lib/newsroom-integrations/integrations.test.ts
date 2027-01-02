@@ -525,3 +525,171 @@ describe('Drive working formats', () => {
     },
   );
 });
+
+describe('Drive recovery', () => {
+  const folderUrl = 'https://drive.google.com/drive/folders/folder400';
+  const document = 'https://docs.google.com/document/d/doc400/edit';
+  const target = { id: 400, folder: folderUrl };
+  const check = { type: 'check' };
+  const replace = { type: 'replace', item: 'folder' };
+  const nextFolder = { ...folder, id: 'replacement' };
+  const root = { id: 'rootFolder', mimeType: folder.mimeType, trashed: false };
+  const nextDoc = {
+    id: 'replacement',
+    mimeType: 'application/vnd.google-apps.document',
+    trashed: false,
+    parents: [folder.id],
+    appProperties: { newsroomKey: 'doc-400' },
+  };
+  function replies(...responses: Response[]) {
+    remote.mockResolvedValueOnce(Response.json({ access_token: 'access' }));
+    for (const response of responses) remote.mockResolvedValueOnce(response);
+  }
+  function attachDoc() {
+    fixture.sqlite.exec(`INSERT INTO newsroom_files(id,ticket_id,person_id,name,url,kind,at)
+      VALUES(401,400,400,'Coverage','${document}','drive-document','2026-10-29')`);
+  }
+  const missing = () => new Response(null, { status: 404 });
+  const trash = () => Response.json({ ...folder, trashed: true });
+  it('checks without writing and rejects replacement after the original was restored', async () => {
+    replies(trash());
+    expect(await (await run(drive.POST, '', { ...target, action: check })).json()).toEqual({
+      ok: true,
+      issue: 'folder',
+    });
+    expect((await run(drive.POST, '', { ...target, action: replace })).status).toBe(409);
+    expect(await (await run(drive.POST, '', { ...target, action: check })).json()).toEqual({
+      ok: true,
+      issue: null,
+    });
+    expect(
+      remote.mock.calls.every(
+        ([address, init]) => String(address).includes('oauth2') || !init?.method,
+      ),
+    ).toBe(true);
+  });
+  it('keeps outages, quota failures, stale links and denied access from creating replacements', async () => {
+    expect((await run(drive.POST, '', { ...target, action: check }, staff)).status).toBe(403);
+    expect(
+      (await run(drive.POST, '', { ...target, folder: `${folderUrl}old`, action: replace })).status,
+    ).toBe(409);
+    fixture.sqlite.exec("UPDATE newsroom_tickets SET stage='published'");
+    expect((await run(drive.POST, '', { ...target, action: replace })).status).toBe(409);
+    expect(remote).not.toHaveBeenCalled();
+    fixture.sqlite.exec("UPDATE newsroom_tickets SET stage='todo'");
+    for (const status of [403, 429, 503]) {
+      replies(new Response(null, { status }));
+      expect((await run(drive.POST, '', { ...target, action: replace })).status).toBe(502);
+    }
+    replies(trash(), missing());
+    expect((await run(drive.POST, '', { ...target, action: replace })).status).toBe(409);
+    expect(
+      remote.mock.calls.every(
+        ([address, init]) => String(address).includes('oauth2') || !init?.method,
+      ),
+    ).toBe(true);
+  });
+  it('replaces a missing folder once and keeps files, assignments and ticket status', async () => {
+    replies(
+      missing(),
+      Response.json(root),
+      Response.json({ files: [] }),
+      Response.json(nextFolder),
+    );
+    const restored = 'https://drive.google.com/drive/folders/replacement';
+    expect(await (await run(drive.POST, '', { ...target, action: replace })).json()).toEqual({
+      ok: true,
+      issue: null,
+      url: restored,
+    });
+    const data = await newsroomSnapshot(fixture.db, editor);
+    expect(data.tickets[0]).toMatchObject({
+      driveFolderUrl: restored,
+      stage: 'ready',
+      assignees: [],
+      files: [{ id: 400 }],
+    });
+    expect((await run(drive.POST, '', { ...target, action: replace })).status).toBe(409);
+    expect(remote).toHaveBeenCalledTimes(5);
+  });
+  it('checks a Doc separately and replaces its URL in place, without creating another folder', async () => {
+    attachDoc();
+    replies(Response.json(folder), missing());
+    expect(
+      await (await run(drive.POST, '', { ...target, document, action: check })).json(),
+    ).toMatchObject({ issue: 'document' });
+    replies(Response.json(folder), missing(), Response.json({ files: [] }), Response.json(nextDoc));
+    const response = await run(drive.POST, '', {
+      ...target,
+      document,
+      action: { type: 'replace', item: 'document' },
+    });
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      url: 'https://docs.google.com/document/d/replacement/edit',
+    });
+    expect(fixture.sqlite.prepare('SELECT id,url FROM newsroom_files ORDER BY id').all()).toEqual([
+      { id: 400, url: 'https://drive.google.com/file/d/photo400/view' },
+      { id: 401, url: 'https://docs.google.com/document/d/replacement/edit' },
+    ]);
+  });
+  it('only links accessible items of the right kind, parent and workspace ownership', async () => {
+    const action = {
+      type: 'link',
+      item: 'folder',
+      url: 'https://drive.google.com/drive/u/0/folders/replacement?usp=sharing',
+    };
+    for (const item of [
+      { ...nextFolder, parents: ['outside'] },
+      { ...nextFolder, appProperties: { newsroomKey: 'folder-401' } },
+      { ...nextFolder, mimeType: nextDoc.mimeType },
+    ]) {
+      replies(trash(), Response.json(root), Response.json(item));
+      expect((await run(drive.POST, '', { ...target, action })).status).toBe(422);
+    }
+    replies(trash(), Response.json(root));
+    expect(
+      (
+        await run(drive.POST, '', {
+          ...target,
+          action: { ...action, url: 'https://example.com/drive/folders/replacement' },
+        })
+      ).status,
+    ).toBe(422);
+    replies(
+      trash(),
+      Response.json(root),
+      Response.json({ ...nextFolder, appProperties: undefined }),
+      Response.json(nextFolder),
+    );
+    expect(await (await run(drive.POST, '', { ...target, action })).json()).toMatchObject({
+      url: 'https://drive.google.com/drive/folders/replacement',
+    });
+    expect(remote.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(1);
+  });
+  it('recovers an event folder without rewriting its ticket links and releases the reservation', async () => {
+    fixture.sqlite.exec(`INSERT INTO newsroom_project_events(id,project_id,name,drive_folder_url)
+      VALUES (400,400,'Dance Dayo','${folderUrl}');UPDATE newsroom_tickets SET event_id=400;`);
+    const action = { type: 'replace', item: 'event' };
+    expect((await run(drive.POST, '', { ...target, projectId: 400, action }, staff)).status).toBe(
+      403,
+    );
+    replies(
+      trash(),
+      Response.json(root),
+      Response.json({ files: [] }),
+      Response.json({ ...nextFolder, appProperties: { newsroomKey: 'event-400-400' } }),
+    );
+    const response = await run(drive.POST, '', { ...target, projectId: 400, action });
+    expect(await response.json()).toMatchObject({
+      ok: true,
+      url: 'https://drive.google.com/drive/folders/replacement',
+    });
+    expect(
+      fixture.sqlite.prepare('SELECT drive_pending_until FROM newsroom_project_events').get(),
+    ).toEqual({ drive_pending_until: null });
+    expect(fixture.sqlite.prepare('SELECT drive_folder_url FROM newsroom_tickets').get()).toEqual({
+      drive_folder_url: folderUrl,
+    });
+  });
+});

@@ -3,6 +3,7 @@ import { onMount, untrack } from 'svelte';
 import type { ProjectEvent, WorkspaceData, WorkspaceProps } from '../../core/newsroom';
 import { request } from './api';
 import DatePicker from './DatePicker.svelte';
+import DriveRecovery from './DriveRecovery.svelte';
 import Icon from './Icon.svelte';
 import ProjectLogo from './ProjectLogo.svelte';
 import { failure } from './tickets/editorial';
@@ -11,6 +12,7 @@ let {
   data,
   projectId,
   event,
+  refresh,
   initialName = '',
   mutate,
   onsave,
@@ -19,6 +21,7 @@ let {
   data: WorkspaceData;
   projectId: number;
   event?: ProjectEvent;
+  refresh?: WorkspaceProps['refresh'];
   initialName?: string;
   mutate: WorkspaceProps['mutate'];
   onsave: (id: number) => void;
@@ -33,6 +36,16 @@ let start = $state(original?.startDate ?? '');
 let end = $state(original?.endDate ?? '');
 let completed = $state(original?.completed ?? false);
 let folder = $state(!original);
+let folderUrl = $state(original?.driveFolderUrl);
+async function repair(save: () => Promise<string>) {
+  busy = true;
+  try {
+    folderUrl = await save();
+    await refresh?.();
+  } finally {
+    busy = false;
+  }
+}
 let configured = $state<boolean>();
 let savedId = $state<number>();
 let error = $state('');
@@ -125,8 +138,11 @@ async function save() {
     {#if original}
       <label class="choice"><input type="checkbox" bind:checked={completed}/>Mark event as complete</label>
     {/if}
-    {#if original?.driveFolderUrl}
-      <a href={original.driveFolderUrl} target="_blank" rel="noopener"><Icon name="folder"/>Open event folder<Icon name="arrow-up-right" size={15}/></a>
+    {#if original && folderUrl}
+      {#key folderUrl}
+        <DriveRecovery id={original.id} {projectId} folder={folderUrl} editable canLink {busy} perform={repair}/>
+      {/key}
+      <a href={folderUrl} target="_blank" rel="noopener"><Icon name="folder"/>Open event folder<Icon name="arrow-up-right" size={15}/></a>
     {:else if configured}
       <label class="choice"><input type="checkbox" bind:checked={folder}/>Create the event folder in Google Drive now</label>
     {:else}

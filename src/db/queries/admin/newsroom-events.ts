@@ -216,7 +216,12 @@ export async function setEventDriveFolder(
 
 // Google Drive searches are not atomic with creation. Reserve the first folder
 // across worker instances, expiring the reservation if the worker is interrupted.
-export async function reserveEventFolder(db: Db, projectId: number, eventId: number) {
+export async function reserveEventFolder(
+  db: Db,
+  projectId: number,
+  eventId: number,
+  previous?: string,
+) {
   const now = Date.now();
   const expires = now + 120_000;
   const [claim] = await db
@@ -225,7 +230,7 @@ export async function reserveEventFolder(db: Db, projectId: number, eventId: num
     .where(
       and(
         eventInProject(projectId, eventId),
-        isNull(events.driveFolderUrl),
+        previous ? eq(events.driveFolderUrl, previous) : isNull(events.driveFolderUrl),
         sql`coalesce(${events.drivePendingUntil}, 0) < ${now}`,
       ),
     )
@@ -237,4 +242,28 @@ export async function reserveEventFolder(db: Db, projectId: number, eventId: num
       .set({ drivePendingUntil: null })
       .where(and(eventInProject(projectId, eventId), eq(events.drivePendingUntil, expires)))
       .run();
+}
+
+export async function recoverEventFolder(
+  db: Db,
+  editor: SignedInEditor,
+  projectId: number,
+  id: number,
+  previous: string,
+  url: string,
+) {
+  requirePermission(editor.permissions, 'tickets');
+  const [write] = await db.$client.batch([
+    db.$client
+      .prepare(`UPDATE newsroom_project_events SET drive_folder_url=?
+      WHERE project_id=? AND id=? AND drive_folder_url=? AND EXISTS
+      (SELECT 1 FROM newsroom_projects WHERE id=? AND archived=0)`)
+      .bind(url, projectId, id, previous, projectId),
+    db.$client
+      .prepare(`INSERT INTO activity_log(editor_id,area,action,entity_type,entity_id,summary)
+      SELECT ?, 'Newsroom', 'recoverEventFolder', 'event', ?, 'Updated the event Drive folder' WHERE changes()=1`)
+      .bind(editor.id, id),
+  ]);
+  if (write.meta.changes !== 1)
+    throw new NewsroomError('This event changed. Reload it before trying again.', 409);
 }

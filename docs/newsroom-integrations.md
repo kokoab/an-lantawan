@@ -22,6 +22,14 @@ Each address must match exactly, including its port and path. Register both URLs
 
 Choose **Connect Google Drive** and select the publication account shown on the screen. The separate consent asks for verified identity, offline access and `drive.file`. The app creates or reuses its tagged **An Lantawan Newsroom** folder in that account. Check folder sharing before uploading. Staff sign-in never grants access to their personal Drive.
 
+### Recover a missing folder or Google Doc
+
+Open **Files and links** on the ticket, or **Edit event** for an event folder. Opening these views checks the saved Drive item without changing it. Restore the original from Trash or correct its sharing first, then choose **Check again**. A temporary connection failure only offers a retry.
+
+For an unavailable item, **Create replacement** requires confirmation. A new item starts empty. Existing file links stay on the ticket and existing ticket folders stay in place when an event folder changes. Repair a missing event folder before replacing a ticket folder inside it. A Google Doc can be repaired separately once the ticket folder is available. Replacing or relinking ticket work clears its review checks.
+
+Editors with ticket management permission can also choose **Link existing**. Use an item the connected app can already access with `drive.file`. The folder must be inside the expected publication or event folder, and a Doc must be inside the ticket folder. The app verifies the item and marks it with a private Drive property. It never moves it or changes sharing. Published tickets are read-only.
+
 ### Optional server-managed Drive
 
 | Worker binding | Value |

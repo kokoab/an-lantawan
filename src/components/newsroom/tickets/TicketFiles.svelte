@@ -4,6 +4,7 @@ import {
   canEditTicketFiles,
   isDriveFile,
 } from '../../../lib/newsroom-integrations/access';
+import DriveRecovery from '../DriveRecovery.svelte';
 import Icon from '../Icon.svelte';
 import { uploadImage } from '../imageUpload';
 import AttachedImages from './AttachedImages.svelte';
@@ -39,7 +40,22 @@ const links = $derived(
   work.filter((file) => (allowed || !isDriveFile(file)) && !(allowed && active && previewOf(file))),
 );
 const folder = $derived(allowed ? ticket.driveFolderUrl : null);
-const hasDoc = $derived(ticket.files.some((file) => file.kind === 'drive-document'));
+const doc = $derived(ticket.files.find((file) => file.kind === 'drive-document'));
+let previewVersion = $state(0);
+async function repair(save: () => Promise<string>) {
+  let problem: unknown;
+  await run(async () => {
+    try {
+      await save();
+    } catch (error) {
+      problem = error;
+      return;
+    }
+    previewVersion++;
+    await refresh();
+  });
+  if (problem) throw problem;
+}
 function clear() {
   adding = false;
   url = '';
@@ -115,6 +131,11 @@ async function upload() {
   </div>
 {/if}
 {#if folder&&https(folder)}
+  {#if active}
+    {#key [ticket.id,folder,doc?.url].join('|')}
+      <DriveRecovery id={ticket.id} {folder} document={doc?.url} {editable} canLink={data.permissions.includes('tickets')} {busy} perform={repair} onrestore={()=>previewVersion++}/>
+    {/key}
+  {/if}
   <a class="file" href={folder} rel="noopener noreferrer" target="_blank">
     <Icon name="folder-open"/><span>{ticket.key} / {ticket.title}<small>Google Drive folder</small></span><Icon name="external-link" size={16}/>
   </a>
@@ -126,11 +147,11 @@ async function upload() {
     </a>
   {/if}
 {/each}
-<AttachedImages files={images}/>
-{#if editable&&(!folder||!hasDoc)}
+{#key previewVersion}<AttachedImages files={images}/>{/key}
+{#if editable&&(!folder||!doc)}
   <div class="nr-row setup">
     {#if !folder}<button disabled={busy} onclick={()=>setup('folder')}><Icon name="folder-plus" size={16}/>Create Drive folder</button>{/if}
-    {#if !hasDoc}<button disabled={busy} onclick={()=>setup('document')}><Icon name="file-text" size={16}/>New Google Doc</button>{/if}
+    {#if !doc}<button disabled={busy} onclick={()=>setup('document')}><Icon name="file-text" size={16}/>New Google Doc</button>{/if}
   </div>
 {/if}
 <style>
