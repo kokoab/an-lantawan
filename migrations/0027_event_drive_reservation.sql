@@ -1,0 +1,1 @@
+ALTER TABLE `newsroom_project_events` ADD `drive_pending_until` integer;

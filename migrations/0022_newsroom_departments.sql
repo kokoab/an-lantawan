@@ -1,0 +1,1 @@
+ALTER TABLE `editors` ADD `department` text DEFAULT '' NOT NULL;
