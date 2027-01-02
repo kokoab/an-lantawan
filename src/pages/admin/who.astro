@@ -1,5 +1,6 @@
 ---
 import { safeNextPath } from '../../core/auth/google';
+import { SESSION_DAYS } from '../../core/auth/session';
 import { initials } from '../../core/people';
 import { db } from '../../db/client';
 import { logActivity } from '../../db/queries/activity';
@@ -69,7 +70,7 @@ if (Astro.request.method === 'POST') {
     }
     <label class="remember">
       <input type="checkbox" name="remember" checked />
-      Remember me on this device for 30 days
+      Remember me on this device for {SESSION_DAYS} days
     </label>
     <button class="btn btn-primary" type="submit">Continue</button>
     <p class="small">Not on the list? Ask the editor-in-chief to add you in Staff.</p>

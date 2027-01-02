@@ -88,11 +88,13 @@ describe('sessions', () => {
     expect(await hashToken(token)).toBe(hash);
   });
 
-  it('expires, refreshes when half used, and is valid otherwise', () => {
+  it('remembers a device for 90 days and refreshes with fewer than 45 days left', () => {
     const day = 24 * 60 * 60 * 1000;
-    expect(sessionState(newExpiry(now), now)).toBe('valid');
-    expect(sessionState(new Date(now.getTime() + 10 * day), now)).toBe('refresh');
-    expect(sessionState(now, now)).toBe('expired');
+    const expiry = newExpiry(now);
+    expect(expiry.getTime() - now.getTime()).toBe(90 * day);
+    expect(sessionState(expiry, new Date(now.getTime() + 45 * day))).toBe('valid');
+    expect(sessionState(expiry, new Date(now.getTime() + 45 * day + 1))).toBe('refresh');
+    expect(sessionState(expiry, expiry)).toBe('expired');
   });
 });
 

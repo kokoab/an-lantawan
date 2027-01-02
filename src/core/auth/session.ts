@@ -1,9 +1,9 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A session lasts this long after the last time it was extended. */
-export const SESSION_DAYS = 30;
+export const SESSION_DAYS = 90;
 /** Sessions with fewer days than this left are extended on the next request. */
-export const REFRESH_WHEN_DAYS_LEFT = 15;
+export const REFRESH_WHEN_DAYS_LEFT = SESSION_DAYS / 2;
 
 const toHex = (bytes: ArrayBuffer) =>
   [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');

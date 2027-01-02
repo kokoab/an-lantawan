@@ -143,7 +143,7 @@ Neither is set today.
 
 ## Security
 
-- **Admin sign-in** is Google only. Nobody gets in unless their email is in the `editors` table and not archived. Archiving an editor signs them out everywhere straight away. Sessions last 30 days and are stored only as a hash.
+- **Admin sign-in** is Google only. Nobody gets in unless their email is in the `editors` table and not archived. Archiving an editor signs them out everywhere straight away. Remembered sessions last 90 days and renew for another 90 days on the next request with fewer than 45 days left. The database stores only a hash of the session token.
 - **Every page under `/admin` and every route under `/api/admin/`** needs a signed-in editor. `src/middleware.ts` enforces this, so a new admin page is protected without extra code.
 - **Sumat** uses a hidden trap field, a minimum time on the page, Turnstile, a limit of 3 messages a minute per visitor, and 60 a minute overall.
 - **Sign-in** is limited to 10 attempts a minute per visitor.
